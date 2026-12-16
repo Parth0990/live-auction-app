@@ -239,6 +239,66 @@ tr:last-child td{border-bottom:0}
 }
 @media (max-width:420px){.three{grid-template-columns:1fr}.tgrid{grid-template-columns:1fr}.pname{font-size:1.5rem}.budgets{grid-template-columns:1fr}.bp{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+
+/* ===== Compact live-auction desk: fit desktop controls in one viewport ===== */
+@media (min-width:861px) and (min-height:650px){
+  html:has(main .desk), body:has(main .desk){height:100%;overflow:hidden}
+  body:has(main .desk){display:flex;flex-direction:column}
+  .top{flex:0 0 auto}
+  .top-in{padding-block:.35rem;min-height:54px;gap:.75rem}
+  main:has(.desk){width:100%;height:calc(100dvh - 54px);min-height:0;flex:1;padding:10px 0 12px;gap:10px;overflow:hidden}
+  main:has(.desk)>.head{flex:0 0 auto;align-items:center;min-height:48px}
+  main:has(.desk)>.head h2{font-size:1.35rem}
+  main:has(.desk)>.head p{font-size:.88rem;margin-top:.12rem}
+  main:has(.desk)>.bar{flex:0 0 auto;gap:.45rem}
+  main:has(.desk) .chip{padding:.32rem .65rem}
+  main:has(.desk) .ctab{padding:.38rem .75rem}
+  main:has(.desk) .fbar{gap:.45rem}
+  main:has(.desk)>.desk{flex:1 1 auto;min-height:0;grid-template-columns:minmax(220px,24%) minmax(0,1fr);gap:14px;align-items:stretch}
+  main:has(.desk)>.desk>.photo{height:100%;max-height:100%;min-height:0;aspect-ratio:auto;align-self:stretch}
+  main:has(.desk)>.desk>.dpanel{min-height:0;padding:14px 16px;gap:10px;overflow-y:auto;overscroll-behavior:contain}
+  main:has(.desk) .navrow{padding-bottom:8px}
+  main:has(.desk) .pname{font-size:clamp(1.45rem,2.2vw,2rem)}
+  main:has(.desk) .tags{margin-top:.3rem;gap:.3rem}
+  main:has(.desk) .tag{padding:.1rem .5rem;font-size:.72rem}
+  main:has(.desk) .btn.xl{min-height:54px;min-width:180px;padding:.7rem 1.2rem;font-size:1rem}
+  main:has(.desk) .stepper{gap:.45rem}
+  main:has(.desk) .stepper input{font-size:1.25rem;padding:.35rem}
+  main:has(.desk) .stepper .btn{min-width:82px;padding:.45rem .65rem}
+  main:has(.desk) .tgrid{gap:.45rem;grid-template-columns:repeat(auto-fill,minmax(155px,1fr))}
+  main:has(.desk) .tbtn{padding:.45rem .5rem}
+  main:has(.desk) .tbtn img{width:26px;height:26px}
+  main:has(.desk) .acts{gap:.45rem;padding-top:.65rem}
+  main:has(.desk) .acts .btn{min-height:52px;padding:.55rem .7rem}
+  main:has(.desk) .leader.big{padding:.4rem .8rem .4rem .4rem}
+  main:has(.desk) .leader.big img{width:38px;height:38px}
+  main:has(.desk) .rate .amt{font-size:clamp(2.5rem,5vw,4rem)}
+}
+@media (min-width:861px) and (max-height:760px){
+  .top-in{min-height:48px;padding-block:.2rem}
+  main:has(.desk){height:calc(100dvh - 48px);padding-block:7px 8px;gap:7px}
+  main:has(.desk)>.head{min-height:40px}
+  main:has(.desk)>.head h2{font-size:1.2rem}
+  main:has(.desk)>.desk>.dpanel{padding:10px 12px;gap:7px}
+  main:has(.desk) .navrow{padding-bottom:6px}
+  main:has(.desk) .btn.xl{min-height:46px}
+  main:has(.desk) .acts .btn{min-height:44px}
+  main:has(.desk) .tbtn{padding:.32rem .4rem}
+}
+@media (min-width:861px) and (max-height:650px){
+  html:has(main .desk),body:has(main .desk){overflow:auto}
+  main:has(.desk){height:auto;min-height:calc(100dvh - 48px);overflow:visible}
+  main:has(.desk)>.desk{flex:0 0 auto}
+  main:has(.desk)>.desk>.photo{height:auto;max-height:65vh;aspect-ratio:3/3}
+}
+/* Smaller screens keep normal page scrolling so controls are never clipped. */
+@media (max-width:860px){
+  html:has(main .desk),body:has(main .desk){height:auto;overflow:auto}
+  main:has(.desk){height:auto;min-height:0;overflow:visible;padding-bottom:2rem}
+  main:has(.desk)>.desk{min-height:0;overflow:visible}
+  main:has(.desk)>.desk>.dpanel{overflow:visible}
+}
 </style>
 
 <div id="app"></div>
