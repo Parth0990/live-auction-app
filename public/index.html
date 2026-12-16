@@ -1,75 +1,15 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
-/* Refined compact visual scale and responsive layout */
-body{font-size:13px;line-height:1.42}
-main{max-width:1120px;padding:16px 18px 26px;gap:13px}
-h2{font-size:1.3rem}h3{font-size:1rem}
-.btn{min-height:34px;padding:.4rem .7rem;font-size:.82rem;border-radius:8px}
-.btn.sm{min-height:28px;padding:.28rem .55rem;font-size:.73rem}
-.btn.lg{min-height:39px;padding:.48rem .8rem;font-size:.86rem}
-.btn.xl{min-width:0;min-height:42px;padding:.5rem .85rem;font-size:.9rem}
-.chip{padding:.3rem .58rem;font-size:.74rem}.ctab{padding:.34rem .65rem;font-size:.76rem}
-.bar,.fbar{gap:.42rem}
-.desk{grid-template-columns:minmax(180px,240px) minmax(0,1fr);gap:13px;align-items:start}
-.photo{aspect-ratio:4/5;max-height:285px;border-radius:11px}
-.dpanel{padding:13px;gap:10px;border-radius:11px}
-.navrow{padding-bottom:8px}.navrow .mid{font-size:.74rem}
-.pname{font-size:clamp(1.3rem,2vw,1.7rem)}.tags{margin-top:.3rem;gap:.3rem}.tag{padding:.1rem .42rem;font-size:.69rem}
-.stepper{gap:.4rem}.stepper input{padding:.35rem;font-size:1.1rem}.stepper .btn{min-width:74px}
-.tgrid{gap:.42rem;grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
-.tbtn{padding:.45rem;border-radius:9px}.tbtn img{width:25px;height:25px}.tbtn small{font-size:.67rem}
-.acts{gap:.42rem;padding-top:.65rem}.acts .btn{min-height:39px;font-size:.8rem}
-.stat b{font-size:1.6rem}.panel{padding:13px}.grid{gap:.7rem}
-input,select{padding:.45rem .58rem;font-size:.82rem}label{font-size:.73rem}
-.leader.big{padding:.35rem .65rem .35rem .35rem}.leader.big img{width:33px;height:33px}.leader.big b{font-size:.92rem}
-.rate .amt{font-size:clamp(2rem,5vw,3.5rem)}
-/* Let content use a centered, natural-height page rather than stretching edge-to-edge. */
-@media(min-width:861px){
- html:has(main .desk),body:has(main .desk){height:auto!important;min-height:100%;overflow:auto!important}
- body:has(main .desk){display:block!important}
- main:has(.desk){height:auto!important;min-height:0;overflow:visible!important;padding:14px 18px 24px;gap:12px}
- main:has(.desk)>.desk{flex:0 0 auto;min-height:0;align-items:start}
- main:has(.desk)>.desk>.photo{height:auto!important;max-height:285px;aspect-ratio:4/5}
- main:has(.desk)>.desk>.dpanel{min-height:0;overflow:visible!important;padding:13px;gap:9px}
-}
-@media(max-width:860px){
- body{padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}
- .top{margin-inline:calc(-1*max(10px,env(safe-area-inset-left,0px)));padding-inline:max(10px,env(safe-area-inset-left,0px))}
- .top-in{padding-block:.4rem;gap:.35rem .55rem}.brand{font-size:.92rem;gap:.4rem}.brand svg{width:23px;height:23px}
- .tabs{order:3;flex-basis:100%;gap:.12rem}.tab{padding:.36rem .55rem;font-size:.75rem}
- .who{gap:.3rem}main{padding:11px 2px 22px;gap:10px}
- .head{align-items:flex-start;gap:.5rem}.head p{font-size:.77rem}
- .bar{align-items:flex-start}.bar .sp{display:none}.fbar{width:100%;overflow-x:auto;flex-wrap:nowrap;padding-bottom:3px}.ctab,.fbar .btn{white-space:nowrap;flex:0 0 auto}
- .desk{grid-template-columns:minmax(0,1fr);gap:9px}.photo{width:100%;max-height:200px;aspect-ratio:16/7}.photo img{object-fit:contain}
- .dpanel{padding:10px;gap:8px}.navrow{padding-bottom:7px}.navrow .mid{min-width:85px;font-size:.69rem}
- .namerow{flex-direction:row;align-items:center;gap:.5rem}.pname{font-size:1.25rem}
- .namerow .btn.xl{width:auto;min-width:108px;min-height:35px}.airbox{width:auto;align-items:flex-end}
- .leader.big{max-width:48%}.leader.big b{font-size:.8rem}
- .stepper{grid-template-columns:62px minmax(0,1fr) 62px;gap:.32rem}.stepper .btn{min-width:0;padding:.36rem .25rem;font-size:.7rem}.stepper input{min-width:0;font-size:1rem;padding:.35rem}
- .tgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.38rem}.tbtn{padding:.42rem .32rem}
- .acts{grid-template-columns:1fr 1fr .8fr;gap:.32rem;padding-top:.55rem}.acts .good{grid-column:auto}.acts .btn{min-height:36px;padding:.35rem .25rem;font-size:.73rem}
- .ov-in{grid-template-columns:1fr;gap:.8rem}.ov-photo{max-width:150px}
-}
-@media(max-width:520px){
- body{font-size:12px}main{padding-top:8px;gap:9px}h2{font-size:1.1rem}
- .brand{font-size:.86rem}.pill{font-size:.61rem;padding:.1rem .4rem}.who .btn{padding:.3rem .45rem;font-size:.68rem}
- .chip{padding:.25rem .42rem;font-size:.66rem}.ctab{padding:.3rem .48rem;font-size:.68rem}
- .photo{max-height:165px;aspect-ratio:16/6.5}.dpanel{padding:9px;gap:7px}
- .pname{font-size:1.13rem}.namerow .btn.xl{min-width:92px;font-size:.7rem;padding:.35rem .45rem}
- .tag{font-size:.62rem;padding:.08rem .32rem}
- .stepper{grid-template-columns:54px minmax(0,1fr) 54px}.stepper .btn{font-size:.64rem}.stepper input{font-size:.9rem}
- .tbtn small{font-size:.6rem;line-height:1.2}.tbtn img{width:22px;height:22px}
- .acts{grid-template-columns:1fr 1fr}.acts [data-act=undo]{grid-column:1/-1}
- .two,.three{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}.stat b{font-size:1.3rem}
- .btn{min-height:32px;font-size:.74rem}.btn.sm{min-height:27px}
-}
-@media(max-width:360px){.tgrid,.two,.three{grid-template-columns:1fr}.namerow{flex-direction:column;align-items:stretch}.namerow .btn.xl,.airbox,.namerow .leader{width:100%}.airbox{align-items:stretch}}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 
-</style></head><body>
 <title>Live Auction App</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="claude:search" content="Player auction web app with an admin console and a spectator view. Admins add players with photos and categories A, B and C, create teams with logos and budgets, schedule events with base prices, then run a live auction by stepping the bid amount, picking a team and marking players sold or unsold. Users watch the live bidding, browse teams and rosters, and both roles can download player and team lists as PDF. Dark theme, similar to a cricket league auction desk.">
+<meta name="description" content="Live player auction app with admin controls and live spectator view.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&display=swap">
 <style>
+
 /* Layout: sticky top bar with tabs; the live desk is a stats/filter bar over a two-column grid (player photo left, bid panel right). Single dark theme by design. */
 :root{
   --bg:#0a0e15; --surface:#10151f; --surface2:#171e2b; --line:#242d3e;
@@ -365,8 +305,124 @@ tr:last-child td{border-bottom:0}
   main:has(.desk)>.desk{min-height:0;overflow:visible}
   main:has(.desk)>.desk>.dpanel{overflow:visible}
 }
-</style>
 
+/* Refined compact visual scale and responsive layout */
+body{font-size:13px;line-height:1.42}
+main{max-width:1120px;padding:16px 18px 26px;gap:13px}
+h2{font-size:1.3rem}h3{font-size:1rem}
+.btn{min-height:34px;padding:.4rem .7rem;font-size:.82rem;border-radius:8px}
+.btn.sm{min-height:28px;padding:.28rem .55rem;font-size:.73rem}
+.btn.lg{min-height:39px;padding:.48rem .8rem;font-size:.86rem}
+.btn.xl{min-width:0;min-height:42px;padding:.5rem .85rem;font-size:.9rem}
+.chip{padding:.3rem .58rem;font-size:.74rem}.ctab{padding:.34rem .65rem;font-size:.76rem}
+.bar,.fbar{gap:.42rem}
+.desk{grid-template-columns:minmax(180px,240px) minmax(0,1fr);gap:13px;align-items:start}
+.photo{aspect-ratio:4/5;max-height:285px;border-radius:11px}
+.dpanel{padding:13px;gap:10px;border-radius:11px}
+.navrow{padding-bottom:8px}.navrow .mid{font-size:.74rem}
+.pname{font-size:clamp(1.3rem,2vw,1.7rem)}.tags{margin-top:.3rem;gap:.3rem}.tag{padding:.1rem .42rem;font-size:.69rem}
+.stepper{gap:.4rem}.stepper input{padding:.35rem;font-size:1.1rem}.stepper .btn{min-width:74px}
+.tgrid{gap:.42rem;grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+.tbtn{padding:.45rem;border-radius:9px}.tbtn img{width:25px;height:25px}.tbtn small{font-size:.67rem}
+.acts{gap:.42rem;padding-top:.65rem}.acts .btn{min-height:39px;font-size:.8rem}
+.stat b{font-size:1.6rem}.panel{padding:13px}.grid{gap:.7rem}
+input,select{padding:.45rem .58rem;font-size:.82rem}label{font-size:.73rem}
+.leader.big{padding:.35rem .65rem .35rem .35rem}.leader.big img{width:33px;height:33px}.leader.big b{font-size:.92rem}
+.rate .amt{font-size:clamp(2rem,5vw,3.5rem)}
+/* Let content use a centered, natural-height page rather than stretching edge-to-edge. */
+@media(min-width:861px){
+ html:has(main .desk),body:has(main .desk){height:auto!important;min-height:100%;overflow:auto!important}
+ body:has(main .desk){display:block!important}
+ main:has(.desk){height:auto!important;min-height:0;overflow:visible!important;padding:14px 18px 24px;gap:12px}
+ main:has(.desk)>.desk{flex:0 0 auto;min-height:0;align-items:start}
+ main:has(.desk)>.desk>.photo{height:auto!important;max-height:285px;aspect-ratio:4/5}
+ main:has(.desk)>.desk>.dpanel{min-height:0;overflow:visible!important;padding:13px;gap:9px}
+}
+@media(max-width:860px){
+ body{padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}
+ .top{margin-inline:calc(-1*max(10px,env(safe-area-inset-left,0px)));padding-inline:max(10px,env(safe-area-inset-left,0px))}
+ .top-in{padding-block:.4rem;gap:.35rem .55rem}.brand{font-size:.92rem;gap:.4rem}.brand svg{width:23px;height:23px}
+ .tabs{order:3;flex-basis:100%;gap:.12rem}.tab{padding:.36rem .55rem;font-size:.75rem}
+ .who{gap:.3rem}main{padding:11px 2px 22px;gap:10px}
+ .head{align-items:flex-start;gap:.5rem}.head p{font-size:.77rem}
+ .bar{align-items:flex-start}.bar .sp{display:none}.fbar{width:100%;overflow-x:auto;flex-wrap:nowrap;padding-bottom:3px}.ctab,.fbar .btn{white-space:nowrap;flex:0 0 auto}
+ .desk{grid-template-columns:minmax(0,1fr);gap:9px}.photo{width:100%;max-height:200px;aspect-ratio:16/7}.photo img{object-fit:contain}
+ .dpanel{padding:10px;gap:8px}.navrow{padding-bottom:7px}.navrow .mid{min-width:85px;font-size:.69rem}
+ .namerow{flex-direction:row;align-items:center;gap:.5rem}.pname{font-size:1.25rem}
+ .namerow .btn.xl{width:auto;min-width:108px;min-height:35px}.airbox{width:auto;align-items:flex-end}
+ .leader.big{max-width:48%}.leader.big b{font-size:.8rem}
+ .stepper{grid-template-columns:62px minmax(0,1fr) 62px;gap:.32rem}.stepper .btn{min-width:0;padding:.36rem .25rem;font-size:.7rem}.stepper input{min-width:0;font-size:1rem;padding:.35rem}
+ .tgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.38rem}.tbtn{padding:.42rem .32rem}
+ .acts{grid-template-columns:1fr 1fr .8fr;gap:.32rem;padding-top:.55rem}.acts .good{grid-column:auto}.acts .btn{min-height:36px;padding:.35rem .25rem;font-size:.73rem}
+ .ov-in{grid-template-columns:1fr;gap:.8rem}.ov-photo{max-width:150px}
+}
+@media(max-width:520px){
+ body{font-size:12px}main{padding-top:8px;gap:9px}h2{font-size:1.1rem}
+ .brand{font-size:.86rem}.pill{font-size:.61rem;padding:.1rem .4rem}.who .btn{padding:.3rem .45rem;font-size:.68rem}
+ .chip{padding:.25rem .42rem;font-size:.66rem}.ctab{padding:.3rem .48rem;font-size:.68rem}
+ .photo{max-height:165px;aspect-ratio:16/6.5}.dpanel{padding:9px;gap:7px}
+ .pname{font-size:1.13rem}.namerow .btn.xl{min-width:92px;font-size:.7rem;padding:.35rem .45rem}
+ .tag{font-size:.62rem;padding:.08rem .32rem}
+ .stepper{grid-template-columns:54px minmax(0,1fr) 54px}.stepper .btn{font-size:.64rem}.stepper input{font-size:.9rem}
+ .tbtn small{font-size:.6rem;line-height:1.2}.tbtn img{width:22px;height:22px}
+ .acts{grid-template-columns:1fr 1fr}.acts [data-act=undo]{grid-column:1/-1}
+ .two,.three{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}.stat b{font-size:1.3rem}
+ .btn{min-height:32px;font-size:.74rem}.btn.sm{min-height:27px}
+}
+@media(max-width:360px){.tgrid,.two,.three{grid-template-columns:1fr}.namerow{flex-direction:column;align-items:stretch}.namerow .btn.xl,.airbox,.namerow .leader{width:100%}.airbox{align-items:stretch}}
+
+
+
+/* Images stay inside their own framed areas on desktop and mobile. */
+.photo,
+.ov-photo {
+  position: relative;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #080d17;
+  isolation: isolate;
+}
+.photo {
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 4 / 5;
+  max-height: 285px;
+}
+.photo img,
+.ov-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  object-position: center;
+  border-radius: inherit;
+}
+.ov-photo {
+  width: min(100%, 190px);
+  height: 220px;
+  margin-inline: auto;
+}
+@media (min-width: 861px) {
+  .photo { width: 100%; max-height: 285px; aspect-ratio: 4 / 5; }
+  .desk { grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  .photo { width: 100%; height: clamp(155px, 42vw, 220px); max-height: none; aspect-ratio: auto; }
+  .photo img { object-fit: contain; }
+  .ov-photo { width: min(100%, 190px); height: clamp(170px, 58vw, 230px); }
+}
+@media (max-width: 420px) {
+  .photo { height: 175px; }
+  .ov-photo { height: 190px; }
+}
+
+</style>
+</head>
+<body>
 <div id="app"></div>
 <div id="toast-host"></div>
 <div id="ov"></div>
