@@ -420,6 +420,35 @@ input,select{padding:.45rem .58rem;font-size:.82rem}label{font-size:.73rem}
   .ov-photo { height: 190px; }
 }
 
+
+/* Mobile spectator view: show the complete player portrait without cropping. */
+@media (max-width: 860px) {
+  main:has(.desk) > .desk {
+    grid-template-columns: minmax(0, 1fr) !important;
+    align-items: start;
+  }
+  main:has(.desk) > .desk > .photo {
+    width: 100% !important;
+    height: clamp(260px, 78vw, 380px) !important;
+    min-height: 260px;
+    max-height: 380px !important;
+    aspect-ratio: 3 / 4 !important;
+    margin: 0 auto;
+  }
+  main:has(.desk) > .desk > .photo img {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: contain !important;
+    object-position: center center !important;
+  }
+}
+@media (max-width: 420px) {
+  main:has(.desk) > .desk > .photo {
+    height: clamp(250px, 82vw, 330px) !important;
+    min-height: 250px;
+    max-height: 330px !important;
+  }
+}
 </style>
 </head>
 <body>
@@ -815,7 +844,7 @@ function render(){
 }
 
 /* ---------- events ---------- */
-function readImg(file,w,h,type,q){return new Promise(res=>{if(!file||!file.size)return res("");const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");const k=Math.max(w/im.width,h/im.height),sw=w/k,sh=h/k;x.drawImage(im,(im.width-sw)/2,(im.height-sh)/2,sw,sh,0,0,w,h);res(c.toDataURL(type,q))};im.onerror=()=>res("");im.src=r.result};r.onerror=()=>res("");r.readAsDataURL(file)})}
+function readImg(file,w,h,type,q){return new Promise(res=>{if(!file||!file.size)return res("");const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");x.fillStyle="#0a0e15";x.fillRect(0,0,w,h);const k=Math.min(w/im.width,h/im.height),dw=im.width*k,dh=im.height*k;x.drawImage(im,(w-dw)/2,(h-dh)/2,dw,dh);res(c.toDataURL(type,q))};im.onerror=()=>res("");im.src=r.result};r.onerror=()=>res("");r.readAsDataURL(file)})}
 const acts={
   pdfPlayers,pdfTeams,pdfEvents,
   logout(){Sync.logout();session=null;tab=null;try{sessionStorage.removeItem(SKEY)}catch(e){}render()},
