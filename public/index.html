@@ -668,11 +668,8 @@ async function pdfEvents(){
 
 /* ---------- views ---------- */
 const pdfBar=()=>`<div class="row"><button class="btn" data-act="pdfPlayers">⬇ Player list PDF</button><button class="btn" data-act="pdfTeams">⬇ Final teams PDF</button></div>`;
-const Q={team:"",teamCat:"All",deskQ:"",deskCat:"All"};
+const Q={player:"",pcat:"All"};
 const chipRow=(k,cur)=>["All",...CATS].map(c=>`<button class="fchip${cur===c?" on":""}" data-act="qcat" data-k="${k}" data-v="${c}" aria-pressed="${cur===c}">${c==="All"?"All":"Cat "+c}</button>`).join("");
-const teamBar=()=>`<div class="panel toolbar"><input type="search" data-q="team" value="${esc(Q.team)}" placeholder="Search teams, captains, owners or players…" aria-label="Search teams"><div class="fchips" role="group" aria-label="Filter players by category">${chipRow("teamCat",Q.teamCat)}</div></div>`;
-const deskBar=()=>`<div class="toolbar sm"><input type="search" data-q="deskQ" value="${esc(Q.deskQ)}" placeholder="Search team…" aria-label="Search teams"><span class="muted">Budget left in</span><div class="fchips" role="group" aria-label="Filter teams by category budget">${chipRow("deskCat",Q.deskCat)}</div></div>`;
-const deskTeams=()=>{const q=Q.deskQ.trim().toLowerCase(),c=Q.deskCat;return TM(aEv()).filter(t=>(!q||t.name.toLowerCase().includes(q))&&(c==="All"||leftIn(t,c)>0))};
 const head=(t,p,right="")=>`<div class="head"><div><h2>${t}</h2><p>${p}</p></div>${right}</div>`+(["Control room","Players","Teams"].includes(t)?evBar():"");
 const avatar=(p,size)=>p.photo?`<img class="av cat-${p.category}" style="width:${size}px;height:${size}px" src="${p.photo}" alt="">`:`<span class="av cat-${p.category}" style="width:${size}px;height:${size}px;font-size:${size*.4}px">${esc(initials(p.name))}</span>`;
 
@@ -702,7 +699,7 @@ function vDashboard(){
   </div>`}
 
 function playerRows(admin){
-  return bySr().map(p=>`<tr data-text="${esc(((p.sr||"")+" "+p.name+" "+p.role+" "+p.category+" "+p.status).toLowerCase())}">
+  const q=Q.player.trim().toLowerCase();return bySr().filter(p=>(Q.pcat==="All"||p.category===Q.pcat)&&(!q||((p.sr||"")+" "+p.name+" "+p.role+" "+p.category+" "+p.status).toLowerCase().includes(q))).map(p=>`<tr data-text="${esc(((p.sr||"")+" "+p.name+" "+p.role+" "+p.category+" "+p.status).toLowerCase())}">
     <td class="num">${p.sr||"–"}</td><td><div class="row" style="flex-wrap:nowrap">${avatar(p,34)}<b>${esc(p.name)}</b>${isCap(p)?'<span class="tag">Captain · not in bidding</span>':""}</div></td>
     <td>${esc(p.role)}</td><td><span class="badge cat-${p.category}">Category ${p.category}</span></td>
     <td>${admin&&p.status!=="sold"?`<button class="btn sm" data-act="toggleAvail" data-id="${p.id}">${p.available?"Available":"Unavailable"}</button>`:`<span class="badge ${p.available?"st-sold":"st-unsold"}">${p.available?"Available":"Unavailable"}</span>`}</td>
@@ -721,8 +718,8 @@ function vPlayers(admin){
     <label>Availability<select name="available"><option value="1">Available</option><option value="0" ${ep&&!ep.available?"selected":""}>Unavailable</option></select></label>
     <div class="row"><button class="btn primary">${ep?"Save changes":"Add player"}</button>${ep?'<button type="button" class="btn" data-act="cancelEdit">Cancel</button>':""}</div></form>`:"";
   const table=PL().length?`<div style="display:grid;gap:.8rem;min-width:0">
-    <input type="search" data-filter="#ptable" placeholder="Search players, roles, categories…" aria-label="Search players">
-    <div class="tw"><table id="ptable"><thead><tr><th>Sr</th><th>Player</th><th>Role</th><th>Category</th><th>Availability</th><th>Status</th><th>Team</th><th>Price</th>${admin?"<th></th>":""}</tr></thead><tbody>${playerRows(admin)}</tbody></table></div></div>`
+    <div class="toolbar"><input type="search" data-q="player" value="${esc(Q.player)}" placeholder="Search players, roles, status…" aria-label="Search players"><div class="fchips" role="group" aria-label="Filter players by category">${chipRow("pcat",Q.pcat)}</div></div>
+    <div class="tw"><table id="ptable"><thead><tr><th>Sr</th><th>Player</th><th>Role</th><th>Category</th><th>Availability</th><th>Status</th><th>Team</th><th>Price</th>${admin?"<th></th>":""}</tr></thead><tbody>${playerRows(admin)||'<tr><td colspan="9" class="muted">No players match your filter.</td></tr>'}</tbody></table></div></div>`
     :`<div class="panel empty"><h3>No players yet</h3><p>${admin?"Use the form to add your first player.":"Players will appear once the admin adds them."}</p></div>`;
   return head("Players",`${PL().length} registered. Only available players enter the auction.`,`<button class="btn" data-act="pdfPlayers">⬇ Download player list</button>`)+(admin?`<div class="split">${form}${table}</div>`:table)}
 
@@ -744,7 +741,7 @@ function vTeams(admin){
     <label class="ownf">Owner name<input name="owner" maxlength="32" value="${esc(et?et.owner||"":"")}"></label>
     <label class="ownf">Owner photo${et&&et.owner_photo?'<span class="hint2">Leave empty to keep the current photo</span>':""}<input name="ownerPhoto" type="file" accept="image/*,.heic,.heif,.avif,.webp"></label>
     <div class="row"><button class="btn primary">${et?"Save changes":"Create team"}</button>${et?'<button type="button" class="btn" data-act="cancelEdit">Cancel</button>':""}</div></form>`:"";
-  const cards=TM().length?`${teamBar()}<div class="grid">${(()=>{const q=Q.team.trim().toLowerCase(),tl=TM().filter(t=>!q||(t.name+" "+(t.captain||"")+" "+(t.owner||"")+" "+teamPlayers(t.id).map(p=>p.name).join(" ")).toLowerCase().includes(q));return tl.length?tl.map(t=>teamCard(t,admin,Q.teamCat)).join(""):'<div class="panel empty"><h3>No matching teams</h3><p>Try a different search.</p></div>'})()}</div>`:`<div class="panel empty"><h3>No teams yet</h3><p>${admin?"Create the first team with the form.":"Teams will appear once the admin creates them."}</p></div>`;
+  const cards=TM().length?`<div class="grid">${TM().map(t=>teamCard(t,admin)).join("")}</div>`:`<div class="panel empty"><h3>No teams yet</h3><p>${admin?"Create the first team with the form.":"Teams will appear once the admin creates them."}</p></div>`;
   return head("Teams","Squads, spend and budget left in each category.",`<button class="btn" data-act="pdfTeams">⬇ Download final teams</button>`)+(admin?`<div class="split">${form}<div>${cards}</div></div>`:cards)}
 
 function evCard(e,admin){
@@ -808,7 +805,7 @@ function adminDesk(){
     <div class="namerow"><div style="min-width:0"><div class="pname">${esc(p.name)}</div>${tagsHtml(p)}</div>${airUi}</div>
     <div><div class="muted" style="margin-bottom:.4rem;font-size:.82rem">${air?`Winning bid amount (₹), type it or step by ${sv}`:"Press Start bidding to unlock the bid controls"}</div>
       <div class="stepper"><button class="btn" data-act="minus" ${air&&!atBase?"":"disabled"}>− ${sd}</button><input id="bidin" data-bidin type="number" inputmode="numeric" value="${num(l.bid)}" aria-label="Winning bid amount" ${dis}><button class="btn" data-act="plus" ${dis}>+ ${sv}</button></div></div>
-    ${deskBar()}<div class="tgrid">${deskTeams().map(t=>{const left=leftIn(t,p.category),low=left<num(l.bid);return `<button class="tbtn ${l.team===t.id?"sel":""}" style="--h:${hue(t.name)}" data-act="team" data-id="${t.id}" aria-pressed="${l.team===t.id}" ${dis}><span class="top1"><img src="${logoOf(t)}" alt=""><b>${esc(t.name)}</b></span><small class="${low?"low":""}">${teamPlayers(t.id).length} players · ${isFinite(left)?fmt(left)+" left in "+p.category:"no cap in "+p.category}</small></button>`}).join("")}</div>
+    <div class="tgrid">${TM(aEv()).map(t=>{const left=leftIn(t,p.category),low=left<num(l.bid);return `<button class="tbtn ${l.team===t.id?"sel":""}" style="--h:${hue(t.name)}" data-act="team" data-id="${t.id}" aria-pressed="${l.team===t.id}" ${dis}><span class="top1"><img src="${logoOf(t)}" alt=""><b>${esc(t.name)}</b></span><small class="${low?"low":""}">${teamPlayers(t.id).length} players · ${isFinite(left)?fmt(left)+" left in "+p.category:"no cap in "+p.category}</small></button>`}).join("")}</div>
     <div class="acts"><button class="btn good lg" data-act="sold" ${dis}>✓ SOLD</button><button class="btn bad lg" data-act="unsold" ${dis}>✕ UNSOLD</button><button class="btn lg" data-act="undo" ${!air&&l.log.length?"":"disabled"}>↶ Undo</button></div>
   </section></div>`}
 
