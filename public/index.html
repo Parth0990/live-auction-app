@@ -504,6 +504,15 @@ main .tgrid.cols .tbtn{padding:.8rem .6rem;align-content:center}
   main:has(.desk)>.desk>.photo,.photo{justify-self:center;align-self:start;width:auto!important;max-width:100%!important;height:min(58dvh,calc((100vw - 32px)*1.3333))!important;max-height:none!important;aspect-ratio:3/4!important;display:grid;place-items:center;background:#0a0e15}
   main:has(.desk)>.desk>.photo img,.photo img{position:static;width:100%;height:100%;max-height:none;object-fit:contain;object-position:center}
 }
+/* ===== light theme ===== */
+:root[data-theme=light]{--bg:#f1f4f9;--surface:#ffffff;--surface2:#eaeff7;--line:#d5dce9;--fg:#18202f;--muted:#5b6880;--accent:#b87500;--accent-ink:#ffffff;--live:#0d9488;--sold:#15803d;--unsold:#dc2626;--c-A:#b7791f;--c-B:#2563eb;--c-C:#059669;color-scheme:light}
+:root[data-theme=light] .top{background:rgba(255,255,255,.92)}
+:root[data-theme=light] .photo,:root[data-theme=light] .ov-photo{background:linear-gradient(160deg,#e4eaf6,#cdd6e6)}
+:root[data-theme=light] .result{background:rgba(255,255,255,.92)}
+:root[data-theme=light] .team:hover{box-shadow:0 14px 34px rgba(30,45,80,.16)}
+:root[data-theme=light] .tw thead th{background:var(--surface)}
+.themebtn{display:inline-flex;align-items:center;gap:.25rem;white-space:nowrap}
+@media(max-width:600px){.themebtn span{display:none}}
 </style>
 </head>
 <body>
@@ -715,6 +724,8 @@ async function pdfEvents(){
 
 /* ---------- views ---------- */
 const pdfBar=()=>`<div class="row"><button class="btn" data-act="pdfPlayers">⬇ Player list PDF</button><button class="btn" data-act="pdfTeams">⬇ Final teams PDF</button></div>`;
+let uiTheme="light";try{uiTheme=localStorage.getItem("gavel-theme")==="dark"?"dark":"light"}catch(e){}
+const applyTheme=()=>{document.documentElement.dataset.theme=uiTheme};applyTheme();
 const Q={player:"",pcat:"All",pn:50};
 const chipRow=(k,cur)=>["All",...CATS].map(c=>`<button class="fchip${cur===c?" on":""}" data-act="qcat" data-k="${k}" data-v="${c}" aria-pressed="${cur===c}">${c==="All"?"All":"Cat "+c}</button>`).join("");
 const evLogoImg=()=>{const e=event(evId());return e&&e.logo?`<img class="evlogo" src="${e.logo}" alt="">`:""};
@@ -921,7 +932,7 @@ function loginView(){return `<div class="login"><div class="login-art"><div clas
     <label>Username<input name="u" required autocomplete="username" id="lu"></label>
     <label>Password<input name="p" type="password" required autocomplete="current-password" id="lp"></label>
     <div class="err" role="alert">${esc(loginErr)}</div><button class="btn primary lg">Sign in</button>
-    <div class="hint">·&nbsp; User / <code>123</code></div></form></div></div>`}
+    <div class="hint">Admin / <code>a1</code> &nbsp;·&nbsp; User / <code>123</code></div></form></div></div>`}
 
 function render(){
   clearTimeout(timer);const app=$("#app");
@@ -930,7 +941,7 @@ function render(){
   const body=tab==="dashboard"?vDashboard():tab==="live"?vLive(admin):tab==="players"?vPlayers(admin):tab==="teams"?vTeams(admin):vEvents(admin);
   app.innerHTML=`<header class="top"><div class="top-in"><div class="brand">${MARK} Live Auction <em>App</em></div>${evChip()}
     <nav class="tabs" aria-label="Sections">${tabs.map(([k,n])=>`<button class="tab" data-tab="${k}" ${k===tab?'aria-current="page"':""}>${n}${k==="live"&&running()?'<span class="dot"></span>':""}</button>`).join("")}</nav>
-    <div class="who"><span class="pill ${admin?"admin":""}">${admin?"Admin":"User"}</span><button class="btn sm" data-act="logout">Sign out</button></div></div></header><main>${body}</main>`;
+    <div class="who"><button class="btn sm themebtn" data-act="theme" aria-label="${uiTheme==="dark"?"Switch to light mode":"Switch to dark mode"}">${uiTheme==="dark"?"☀️":"🌙"}<span> ${uiTheme==="dark"?"Light":"Dark"}</span></button><span class="pill ${admin?"admin":""}">${admin?"Admin":"User"}</span><button class="btn sm" data-act="logout">Sign out</button></div></div></header><main>${body}</main>`;
   const r=L().result;if(r){const left=RESULT_MS-(Date.now()-r.at);if(left>0)timer=setTimeout(render,left+60)}
   syncOverlay();
 }
@@ -960,6 +971,7 @@ const acts={
   editPlayer(d){editing={player:d.id,team:null};render();window.scrollTo({top:0,behavior:"smooth"})},
   editTeam(d){editing={player:null,team:d.id};render();window.scrollTo({top:0,behavior:"smooth"})},
   cancelEdit(){editing={player:null,team:null};render()},
+  theme(){uiTheme=uiTheme==="dark"?"light":"dark";try{localStorage.setItem("gavel-theme",uiTheme)}catch(e){}applyTheme();render()},
   qcat(d){Q[d.k]=d.v;if(d.k==="pcat")Q.pn=50;render()},
   morePlayers(){Q.pn+=50;render()},
   delEvent(d){if(state.live&&state.live.eventId===d.id)state.live={phase:"idle",log:[]};state.players=state.players.filter(p=>evOf(p)!==d.id);state.teams=state.teams.filter(t=>evOf(t)!==d.id);state.events=state.events.filter(e=>e.id!==d.id);save()},
