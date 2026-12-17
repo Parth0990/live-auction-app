@@ -457,6 +457,11 @@ main:has(.desk) .leader.big b{font-size:1.9rem;line-height:1.15}main:has(.desk) 
 .evbar{display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;padding:.7rem 1rem;margin-bottom:1rem}.evbar label{display:flex;gap:.6rem;align-items:center;font-weight:600}.evbar select{min-width:200px}
 .toolbar{display:flex;flex-wrap:wrap;gap:.7rem;align-items:center;margin-bottom:1rem}.toolbar input{flex:1 1 220px;min-width:0}.toolbar.sm{margin:.2rem 0 .6rem}
 .fchips{display:flex;gap:.4rem;flex-wrap:wrap}.fchip{border:1px solid var(--line);background:transparent;color:inherit;border-radius:99px;padding:.4rem .9rem;cursor:pointer;font:inherit;font-weight:600}.fchip.on{background:var(--accent);color:#111;border-color:var(--accent)}
+.evchip{display:flex;align-items:center;gap:.5rem;padding:.2rem .8rem .2rem .25rem;border:1px solid var(--line);border-radius:99px;font-weight:600;font-size:.85rem;max-width:240px;min-width:0}
+.evchip img,.evi{width:30px;height:30px;border-radius:50%;object-fit:cover;flex:none}.evi{display:grid;place-items:center;background:var(--accent);color:#111;font-weight:800}
+.evchip span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.evlogo{width:1.5em;height:1.5em;border-radius:8px;object-fit:cover;vertical-align:middle;margin-right:.5rem}
+@media(max-width:600px){.evchip span:last-child{display:none}.evchip{padding:.2rem}}
 </style>
 </head>
 <body>
@@ -668,10 +673,13 @@ async function pdfEvents(){
 
 /* ---------- views ---------- */
 const pdfBar=()=>`<div class="row"><button class="btn" data-act="pdfPlayers">⬇ Player list PDF</button><button class="btn" data-act="pdfTeams">⬇ Final teams PDF</button></div>`;
-const Q={player:"",pcat:"All"};
+const Q={player:"",pcat:"All",pn:50};
 const chipRow=(k,cur)=>["All",...CATS].map(c=>`<button class="fchip${cur===c?" on":""}" data-act="qcat" data-k="${k}" data-v="${c}" aria-pressed="${cur===c}">${c==="All"?"All":"Cat "+c}</button>`).join("");
-const head=(t,p,right="")=>`<div class="head"><div><h2>${t}</h2><p>${p}</p></div>${right}</div>`+(["Control room","Players","Teams"].includes(t)?evBar():"");
-const avatar=(p,size)=>p.photo?`<img class="av cat-${p.category}" style="width:${size}px;height:${size}px" src="${p.photo}" alt="">`:`<span class="av cat-${p.category}" style="width:${size}px;height:${size}px;font-size:${size*.4}px">${esc(initials(p.name))}</span>`;
+const evLogoImg=()=>{const e=event(evId());return e&&e.logo?`<img class="evlogo" src="${e.logo}" alt="">`:""};
+const evChip=()=>{const e=event(evId());return e?`<div class="evchip" title="Current event">${e.logo?`<img src="${e.logo}" alt="">`:`<span class="evi">${esc((e.name||"E")[0])}</span>`}<span>${esc(e.name)}</span></div>`:""};
+const pMatch=p=>{const q=Q.player.trim().toLowerCase();return (Q.pcat==="All"||p.category===Q.pcat)&&(!q||((p.sr||"")+" "+p.name+" "+p.role+" "+p.category+" "+p.status).toLowerCase().includes(q))};
+const head=(t,p,right="")=>`<div class="head"><div><h2>${evLogoImg()}${t}</h2><p>${p}</p></div>${right}</div>`+(["Control room","Players","Teams"].includes(t)?evBar():"");
+const avatar=(p,size)=>p.photo?`<img class="av cat-${p.category}" style="width:${size}px;height:${size}px" src="${p.photo}" alt="" loading="lazy" decoding="async">`:`<span class="av cat-${p.category}" style="width:${size}px;height:${size}px;font-size:${size*.4}px">${esc(initials(p.name))}</span>`;
 
 function vDashboard(){
   const sold=PL().filter(p=>p.status==="sold");
@@ -699,7 +707,7 @@ function vDashboard(){
   </div>`}
 
 function playerRows(admin){
-  const q=Q.player.trim().toLowerCase();return bySr().filter(p=>(Q.pcat==="All"||p.category===Q.pcat)&&(!q||((p.sr||"")+" "+p.name+" "+p.role+" "+p.category+" "+p.status).toLowerCase().includes(q))).map(p=>`<tr data-text="${esc(((p.sr||"")+" "+p.name+" "+p.role+" "+p.category+" "+p.status).toLowerCase())}">
+  return bySr().filter(pMatch).slice(0,Q.pn).map(p=>`<tr data-text="${esc(((p.sr||"")+" "+p.name+" "+p.role+" "+p.category+" "+p.status).toLowerCase())}">
     <td class="num">${p.sr||"–"}</td><td><div class="row" style="flex-wrap:nowrap">${avatar(p,34)}<b>${esc(p.name)}</b>${isCap(p)?'<span class="tag">Captain · not in bidding</span>':""}</div></td>
     <td>${esc(p.role)}</td><td><span class="badge cat-${p.category}">Category ${p.category}</span></td>
     <td>${admin&&p.status!=="sold"?`<button class="btn sm" data-act="toggleAvail" data-id="${p.id}">${p.available?"Available":"Unavailable"}</button>`:`<span class="badge ${p.available?"st-sold":"st-unsold"}">${p.available?"Available":"Unavailable"}</span>`}</td>
@@ -719,7 +727,7 @@ function vPlayers(admin){
     <div class="row"><button class="btn primary">${ep?"Save changes":"Add player"}</button>${ep?'<button type="button" class="btn" data-act="cancelEdit">Cancel</button>':""}</div></form>`:"";
   const table=PL().length?`<div style="display:grid;gap:.8rem;min-width:0">
     <div class="toolbar"><input type="search" data-q="player" value="${esc(Q.player)}" placeholder="Search players, roles, status…" aria-label="Search players"><div class="fchips" role="group" aria-label="Filter players by category">${chipRow("pcat",Q.pcat)}</div></div>
-    <div class="tw"><table id="ptable"><thead><tr><th>Sr</th><th>Player</th><th>Role</th><th>Category</th><th>Availability</th><th>Status</th><th>Team</th><th>Price</th>${admin?"<th></th>":""}</tr></thead><tbody>${playerRows(admin)||'<tr><td colspan="9" class="muted">No players match your filter.</td></tr>'}</tbody></table></div></div>`
+    <div class="tw"><table id="ptable"><thead><tr><th>Sr</th><th>Player</th><th>Role</th><th>Category</th><th>Availability</th><th>Status</th><th>Team</th><th>Price</th>${admin?"<th></th>":""}</tr></thead><tbody>${playerRows(admin)||'<tr><td colspan="9" class="muted">No players match your filter.</td></tr>'}</tbody></table></div>${(()=>{const n=bySr().filter(pMatch).length;return n>Q.pn?`<button class="btn" data-act="morePlayers">Show more (${Q.pn} of ${n})</button>`:""})()}</div>`
     :`<div class="panel empty"><h3>No players yet</h3><p>${admin?"Use the form to add your first player.":"Players will appear once the admin adds them."}</p></div>`;
   return head("Players",`${PL().length} registered. Only available players enter the auction.`,`<button class="btn" data-act="pdfPlayers">⬇ Download player list</button>`)+(admin?`<div class="split">${form}${table}</div>`:table)}
 
@@ -878,7 +886,7 @@ function render(){
   if(!session){app.innerHTML=loginView();syncOverlay();return}
   const admin=session==="admin";const tabs=tabsFor(session);if(!tab||!tabs.some(t=>t[0]===tab))tab=tabs[0][0];
   const body=tab==="dashboard"?vDashboard():tab==="live"?vLive(admin):tab==="players"?vPlayers(admin):tab==="teams"?vTeams(admin):vEvents(admin);
-  app.innerHTML=`<header class="top"><div class="top-in"><div class="brand">${MARK} Live Auction <em>App</em></div>
+  app.innerHTML=`<header class="top"><div class="top-in"><div class="brand">${MARK} Live Auction <em>App</em></div>${evChip()}
     <nav class="tabs" aria-label="Sections">${tabs.map(([k,n])=>`<button class="tab" data-tab="${k}" ${k===tab?'aria-current="page"':""}>${n}${k==="live"&&running()?'<span class="dot"></span>':""}</button>`).join("")}</nav>
     <div class="who"><span class="pill ${admin?"admin":""}">${admin?"Admin":"User"}</span><button class="btn sm" data-act="logout">Sign out</button></div></div></header><main>${body}</main>`;
   const r=L().result;if(r){const left=RESULT_MS-(Date.now()-r.at);if(left>0)timer=setTimeout(render,left+60)}
@@ -910,7 +918,8 @@ const acts={
   editPlayer(d){editing={player:d.id,team:null};render();window.scrollTo({top:0,behavior:"smooth"})},
   editTeam(d){editing={player:null,team:d.id};render();window.scrollTo({top:0,behavior:"smooth"})},
   cancelEdit(){editing={player:null,team:null};render()},
-  qcat(d){Q[d.k]=d.v;render()},
+  qcat(d){Q[d.k]=d.v;if(d.k==="pcat")Q.pn=50;render()},
+  morePlayers(){Q.pn+=50;render()},
   delEvent(d){if(state.live&&state.live.eventId===d.id)state.live={phase:"idle",log:[]};state.players=state.players.filter(p=>evOf(p)!==d.id);state.teams=state.teams.filter(t=>evOf(t)!==d.id);state.events=state.events.filter(e=>e.id!==d.id);save()},
   resetData(){if(!armed.reset){armed.reset=true;render();return}armed={};state=blank();save();toast("All data cleared.")},
   start(d){const ev=event(d.id);if(ev.date>isoToday()&&!armed[d.id]){armed[d.id]=true;toast("This event is scheduled for "+prettyDate(ev.date)+". Press again to start early.");render();return}armed={};startAuction(d.id)},
@@ -967,7 +976,7 @@ document.addEventListener("click",e=>{
 document.addEventListener("change",e=>{const x=e.target.closest("[data-evsel]");if(!x)return;curEv=x.value;try{sessionStorage.setItem("gavel-ev",curEv)}catch(err){}render()});
 document.addEventListener("submit",e=>{const f=e.target.closest("form[data-form]");if(!f)return;e.preventDefault();forms[f.dataset.form](f,f.dataset)});
 document.addEventListener("input",e=>{
-  const qq=e.target.closest("[data-q]");if(qq){Q[qq.dataset.q]=qq.value;render();const n=document.querySelector('[data-q="'+qq.dataset.q+'"]');if(n){n.focus();try{n.setSelectionRange(n.value.length,n.value.length)}catch(x){}}return}
+  const qq=e.target.closest("[data-q]");if(qq){Q[qq.dataset.q]=qq.value;if(qq.dataset.q==="player")Q.pn=50;render();const n=document.querySelector('[data-q="'+qq.dataset.q+'"]');if(n){n.focus();try{n.setSelectionRange(n.value.length,n.value.length)}catch(x){}}return}
   const s=e.target.closest("[data-filter]");if(s){const q=s.value.toLowerCase();document.querySelectorAll(s.dataset.filter+" tbody tr").forEach(r=>r.hidden=!r.dataset.text.includes(q));return}
   if(e.target.matches("[data-bidin]")&&running()&&L().onAir){L().bid=Math.max(0,num(e.target.value));clearTimeout(persistT);persistT=setTimeout(persist,150)}});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&L().result){dismissedAt=L().result.at;syncOverlay()}});
@@ -981,10 +990,11 @@ const Sync=(()=>{
   const norm=x=>({players:x.players||[],teams:x.teams||[],events:x.events||[],live:x.live&&Object.keys(x.live).length?x.live:{phase:"idle",log:[]}});
   function push(){
     if(!on||session!=="admin")return;lastLocal=Date.now();
-    const cur=mk(state),prev=snap,ops=[];snap=cur;
-    for(const k in cur)if(prev[k]!==cur[k]){if(k==="live")ops.push(["PUT","/live",JSON.parse(cur[k])]);else{const[t,id]=k.split("/");ops.push(prev[k]?["PUT","/"+t+"/"+id,JSON.parse(cur[k])]:["POST","/"+t,JSON.parse(cur[k])])}}
-    for(const k in prev)if(!(k in cur)){const[t,id]=k.split("/");ops.push(["DELETE","/"+t+"/"+id])}
-    ops.sort((a,b)=>(b[1]==="/live")-(a[1]==="/live"));ops.forEach(o=>{pend++;q=q.then(()=>api(...o)).catch(()=>{snap={};toast("Sync failed. Will retry on your next change.")}).then(()=>{pend--})})}
+    const cur=mk(state),prev=snap,up={players:[],teams:[],events:[]},del={players:[],teams:[],events:[]};let lv=null,n=0;snap=cur;
+    for(const k in cur)if(prev[k]!==cur[k]){n++;if(k==="live")lv=JSON.parse(cur[k]);else up[k.split("/")[0]].push(JSON.parse(cur[k]))}
+    for(const k in prev)if(!(k in cur)){const[t,id]=k.split("/");if(t!=="live"){n++;del[t].push(id)}}
+    if(!n)return;
+    pend++;q=q.then(()=>api("POST","/batch",{up,del,live:lv})).catch(()=>{snap={};toast("Sync failed. Will retry on your next change.")}).then(()=>{pend--})}
   function adopt(x){x=norm(x);if(JSON.stringify(x)===JSON.stringify(state))return;state=x;mem=x;snap=mk(x);try{localStorage.setItem(KEY,JSON.stringify(x))}catch(e){}render()}
   async function poll(){
     try{const a=document.activeElement,busy=a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&session;
@@ -995,7 +1005,7 @@ const Sync=(()=>{
     es=new EventSource("/api/stream");
     es.addEventListener("live",e=>{if(session==="admin")return;const a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&session&&tab!=="live")return;
       try{const l=JSON.parse(e.data);if(JSON.stringify(l)===JSON.stringify(state.live))return;state.live=l;snap.live=JSON.stringify(l);try{localStorage.setItem(KEY,JSON.stringify(state))}catch(x){}render()}catch(x){}});
-    es.addEventListener("data",async e=>{if(session==="admin")return;try{const v=JSON.parse(e.data).rev,x=await api("GET","/state");rev=v;adopt(x)}catch(x){}})}
+    let dt=null;es.addEventListener("data",e=>{if(session==="admin")return;clearTimeout(dt);dt=setTimeout(async()=>{try{const v=JSON.parse(e.data).rev,x=await api("GET","/state");rev=v;adopt(x)}catch(x){}},120)})}
   async function init(){try{const x=await api("GET","/state");rev=(await api("GET","/rev")).rev;on=true;state=norm(x);mem=state;snap=mk(state);
       if(session==="admin"&&!token){session=null;try{sessionStorage.removeItem(SKEY)}catch(e){}}
       render();stream();poll()}catch(e){on=false}}

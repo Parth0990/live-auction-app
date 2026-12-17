@@ -46,7 +46,8 @@ const stateStr = () => stateJson ??= JSON.stringify({
 const clients = new Set();
 const emit = (ev, data) => { const m = `event: ${ev}\ndata: ${data}\n\n`; clients.forEach(c => c.write(m)); };
 setInterval(() => clients.forEach(c => c.write(": ping\n\n")), 20000);
-const dataChanged = () => { stateJson = null; rev = Date.now(); emit("data", JSON.stringify({ rev })); };
+let dataTimer = null;
+const dataChanged = () => { stateJson = null; rev = Date.now(); clearTimeout(dataTimer); dataTimer = setTimeout(() => emit("data", JSON.stringify({ rev })), 80); };
 let liveTimer = null;
 const saveLive = () => { clearTimeout(liveTimer); liveTimer = setTimeout(async () => {
   const r = await db.from("live_state").upsert({ id: 1, data: live, updated_at: new Date() });
@@ -99,6 +100,29 @@ app.put("/api/live", admin, (req, res) => {
   live = req.body || {}; stateJson = null; rev = Date.now();
   emit("live", JSON.stringify(live)); saveLive(); res.json({ ok: true });
 });
+
+/* one request carries every change from an admin action (fast even for 100s of players) */
+app.post("/api/batch", admin, wrap(async (req, res) => {
+  const { up = {}, del = {}, live: lv } = req.body || {}, now = new Date().toISOString(), jobs = [];
+  if (lv) { live = lv; stateJson = null; rev = Date.now(); emit("live", JSON.stringify(live)); saveLive(); }
+  let changed = false;
+  for (const t of Object.keys(TABLES)) {
+    const rows = (up[t] || []).filter(b => b && b.id).map(b => ({ ...pick(t, b), id: b.id, updated_at: now }));
+    const ids = (del[t] || []).filter(Boolean);
+    rows.forEach(r => mem[t].set(r.id, { ...(mem[t].get(r.id) || {}), ...r }));
+    ids.forEach(id => mem[t].delete(id));
+    /* rows with the same set of columns are sent together, so unchanged photos are never overwritten */
+    const groups = new Map();
+    rows.forEach(r => { const k = Object.keys(r).sort().join(","); (groups.get(k) || groups.set(k, []).get(k)).push(r); });
+    groups.forEach(g => jobs.push(db.from(t).upsert(g)));
+    if (ids.length) jobs.push(db.from(t).delete().in("id", ids));
+    if (rows.length || ids.length) changed = true;
+  }
+  if (changed) dataChanged();
+  const bad = (await Promise.all(jobs)).find(r => r.error);
+  if (bad) throw bad.error;
+  res.json({ ok: true });
+}));
 
 /* CRUD for players, teams, events */
 const known = (req, res, next) => TABLES[req.params.table] ? next() : res.status(404).json({ error: "Unknown resource" });
