@@ -529,9 +529,10 @@ function readTiers(f){
   if(t.some(x=>!(x.step>0))){toast("Every bid step must be above 0.");return null}
   if(new Set(t.map(x=>x.from)).size!==t.length){toast("Two step levels start at the same amount.");return null}
   t[0].from=0;return t}
-function pool(){return state.players.filter(p=>p.available)}
+const isCap=p=>state.teams.some(t=>t.captain&&t.captain.trim().toLowerCase()===String(p.name).trim().toLowerCase());
+function pool(){return state.players.filter(p=>p.available&&!isCap(p))}
 function list(){const l=L();const ids=(l.order||[]).filter(id=>player(id));const rest=state.players.filter(p=>!ids.includes(p.id)).map(p=>p.id);
-  return ids.concat(rest).map(player).filter(p=>p.available&&p.status!=="sold"&&(l.filter==="All"||p.category===l.filter))}
+  return ids.concat(rest).map(player).filter(p=>p.available&&!isCap(p)&&p.status!=="sold"&&(l.filter==="All"||p.category===l.filter))}
 function setCursor(id){const l=L();const p=player(id);l.cursor=id;l.bid=p?baseOf(p):0;l.team=null;l.onAir=false;l.history=[]}
 function fixCursor(){const l=L(),ls=list();if(!ls.length){l.cursor=null;l.onAir=false;return}if(!ls.some(p=>p.id===l.cursor))setCursor(ls[0].id)}
 function startAuction(id){
@@ -615,7 +616,7 @@ async function pdfPlayers(){
   d.setTextColor(40);d.setFontSize(10);
   d.text(`${state.players.length} players  |  ${state.players.filter(p=>p.available).length} available  |  ${state.players.filter(p=>p.status==="sold").length} sold  |  ${state.players.filter(p=>p.status==="unsold").length} unsold`,40,96);
   d.autoTable({startY:108,head:[["Sr","Player","Role","Category","Availability","Status","Team","Sold price"]],
-    body:bySr().map((p,i)=>[p.sr||i+1,p.name,p.role,p.category,p.available?"Available":"Unavailable",p.status[0].toUpperCase()+p.status.slice(1),p.team?(team(p.team)||{}).name:"-",p.status==="sold"?fmtPdf(p.price):"-"]),
+    body:bySr().map((p,i)=>[p.sr||i+1,p.name,p.role,p.category,p.available?"Available":"Unavailable",isCap(p)?"Captain":p.status[0].toUpperCase()+p.status.slice(1),p.team?(team(p.team)||{}).name:"-",p.status==="sold"?fmtPdf(p.price):"-"]),
     headStyles:HEAD,styles:{fontSize:9,cellPadding:5},alternateRowStyles:{fillColor:[243,245,250]},margin:{left:40,right:40}});
   deliver(d,"Live-Auction-Player-List.pdf")}
 const rasterLogo=t=>new Promise(r=>{if(t.logo)return pngOf(t.logo).then(r);const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=c.height=128;c.getContext("2d").drawImage(im,0,0,128,128);r(c.toDataURL("image/png"))};im.onerror=()=>r(null);im.src=logoOf(t)});
@@ -632,12 +633,12 @@ async function pdfTeams(){
     d.setFillColor(15,23,48);d.roundedRect(40,y,515,64,8,8,"F");
     d.setFillColor(240,176,58);d.roundedRect(40,y,6,64,3,3,"F");
     if(logos[i]){try{d.addImage(logos[i],"PNG",58,y+8,48,48)}catch(e){}}
-    d.setTextColor(255,255,255);d.setFont("helvetica","bold");d.setFontSize(16);d.text(t.name,120,(t.captain||t.owner)?y+27:y+37);
-    const meta=[t.captain?"Captain: "+t.captain:"",t.owner?"Owner: "+t.owner:""].filter(Boolean).join("   |   ");if(meta){d.setFont("helvetica","normal");d.setFontSize(10);d.setTextColor(240,176,58);d.text(meta,120,y+46)}
+    d.setTextColor(255,255,255);d.setFont("helvetica","bold");d.setFontSize(16);d.text(t.name,120,t.owner?y+27:y+37);
+    const meta=[t.owner?"Owner: "+t.owner:""].filter(Boolean).join("   |   ");if(meta){d.setFont("helvetica","normal");d.setFontSize(10);d.setTextColor(240,176,58);d.text(meta,120,y+46)}
     d.setTextColor(200,208,235);d.setFont("helvetica","normal");d.setFontSize(9);d.text(`${ps.length} player${ps.length===1?"":"s"}`,543,y+27,{align:"right"});
     d.setFont("helvetica","bold");d.setFontSize(13);d.setTextColor(255,255,255);d.text(fmtPdf(spent(t.id)),543,y+46,{align:"right"});
     d.autoTable({startY:y+70,head:[["#","Player","Role","Category","Price"]],
-      body:[...(t.captain?[["C",t.captain+" (Captain)","Captain","-","-"]]:[]),...(ps.length?ps.map((p,k)=>[k+1,p.name,p.role,p.category,fmtPdf(p.price)]):[["","No players signed yet","","",""]])],didParseCell:h=>{if(t.captain&&h.section==="body"&&h.row.index===0){h.cell.styles.fontStyle="bold";h.cell.styles.fillColor=[255,243,214]}},
+      body:[...(t.captain?[[1,t.captain,"Captain","-","-"]]:[]),...(ps.length?ps.map((p,k)=>[k+(t.captain?2:1),p.name,p.role,p.category,fmtPdf(p.price)]):[["","No players signed yet","","",""]])],didParseCell:h=>{if(t.captain&&h.section==="body"&&h.row.index===0){h.cell.styles.fontStyle="bold";h.cell.styles.fillColor=[255,243,214]}},
       headStyles:HEAD,styles:{fontSize:9,cellPadding:4},alternateRowStyles:{fillColor:[243,245,250]},margin:{left:40,right:40}});
     y=d.lastAutoTable.finalY+24;
   });
@@ -686,7 +687,7 @@ function vDashboard(){
 
 function playerRows(admin){
   return bySr().map(p=>`<tr data-text="${esc(((p.sr||"")+" "+p.name+" "+p.role+" "+p.category+" "+p.status).toLowerCase())}">
-    <td class="num">${p.sr||"–"}</td><td><div class="row" style="flex-wrap:nowrap">${avatar(p,34)}<b>${esc(p.name)}</b></div></td>
+    <td class="num">${p.sr||"–"}</td><td><div class="row" style="flex-wrap:nowrap">${avatar(p,34)}<b>${esc(p.name)}</b>${isCap(p)?'<span class="tag">Captain · not in bidding</span>':""}</div></td>
     <td>${esc(p.role)}</td><td><span class="badge cat-${p.category}">Category ${p.category}</span></td>
     <td>${admin&&p.status!=="sold"?`<button class="btn sm" data-act="toggleAvail" data-id="${p.id}">${p.available?"Available":"Unavailable"}</button>`:`<span class="badge ${p.available?"st-sold":"st-unsold"}">${p.available?"Available":"Unavailable"}</span>`}</td>
     <td><span class="badge st-${p.status}">${p.status}</span></td>
@@ -908,14 +909,14 @@ const forms={
   async addPlayer(f){const g=k=>f.elements[k];const photo=await readImg(g("photo").files[0],300,400,"image/jpeg",.78);
     const sr=Math.max(1,num(g("sr").value));if(state.players.some(x=>num(x.sr)===sr))return toast("Sr no. "+sr+" is already used.");state.players.push({id:uid(),sr,name:g("name").value.trim(),photo,role:g("role").value,category:g("category").value,available:g("available").value==="1",status:"pending",team:null,price:0});fixIfRunning();save();toast("Player added.")},
   async addTeam(f){const g=k=>f.elements[k];const logo=await readImg(g("logo").files[0],128,128,"image/png");
-    const on=g("capOn").checked,captain=on?g("captain").value.trim():"";if(on&&!captain)return toast("Enter the captain name or switch the toggle off.");const oOn=g("ownOn").checked,owner=oOn?g("owner").value.trim():"";if(oOn&&!owner)return toast("Enter the owner name or switch the toggle off.");const owner_photo=oOn?await readImg(g("ownerPhoto").files[0],200,200,"image/jpeg",.8):"";state.teams.push({id:uid(),name:g("name").value.trim(),logo,captain,owner,owner_photo});save();toast("Team created.")},
+    const on=g("capOn").checked,captain=on?g("captain").value.trim():"";if(on&&!captain)return toast("Enter the captain name or switch the toggle off.");const oOn=g("ownOn").checked,owner=oOn?g("owner").value.trim():"";if(oOn&&!owner)return toast("Enter the owner name or switch the toggle off.");const owner_photo=oOn?await readImg(g("ownerPhoto").files[0],200,200,"image/jpeg",.8):"";state.teams.push({id:uid(),name:g("name").value.trim(),logo,captain,owner,owner_photo});fixIfRunning();save();toast("Team created.")},
   async saveTeam(f,d){const g=k=>f.elements[k],t=team(d.id);if(!t)return;
     const cOn=g("capOn").checked,oOn=g("ownOn").checked,captain=cOn?g("captain").value.trim():"",owner=oOn?g("owner").value.trim():"";
     if(cOn&&!captain)return toast("Enter the captain name or switch the toggle off.");
     if(oOn&&!owner)return toast("Enter the owner name or switch the toggle off.");
     const logo=await readImg(g("logo").files[0],128,128,"image/png"),op=oOn?await readImg(g("ownerPhoto").files[0],200,200,"image/jpeg",.8):"";
     t.name=g("name").value.trim();if(logo)t.logo=logo;t.captain=captain;t.owner=owner;t.owner_photo=oOn?(op||t.owner_photo||""):"";
-    editing.team=null;save();toast("Team updated.")},
+    editing.team=null;fixIfRunning();save();toast("Team updated.")},
   async savePlayer(f,d){const g=k=>f.elements[k],p=player(d.id);if(!p)return;
     if(running()&&L().onAir&&L().cursor===p.id&&p.category!==g("category").value)return toast("Take the player off air before changing the category.");
     const photo=await readImg(g("photo").files[0],300,400,"image/jpeg",.78);
