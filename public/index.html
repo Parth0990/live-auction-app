@@ -462,6 +462,10 @@ main:has(.desk) .leader.big b{font-size:1.9rem;line-height:1.15}main:has(.desk) 
 .evchip span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .evlogo{width:1.5em;height:1.5em;border-radius:8px;object-fit:cover;vertical-align:middle;margin-right:.5rem}
 @media(max-width:600px){.evchip span:last-child{display:none}.evchip{padding:.2rem}}
+main .tgrid.cols,main:has(.desk) .tgrid.cols{grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:.7rem}
+main .tgrid.cols .tbtn{padding:.8rem .6rem;align-content:center}
+@media(max-width:600px){main .tgrid.cols,main:has(.desk) .tgrid.cols{grid-template-columns:1fr;gap:.45rem}}
+@media(max-width:360px){main .tgrid.cols,main:has(.desk) .tgrid.cols{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -813,7 +817,7 @@ function adminDesk(){
     <div class="namerow"><div style="min-width:0"><div class="pname">${esc(p.name)}</div>${tagsHtml(p)}</div>${airUi}</div>
     <div><div class="muted" style="margin-bottom:.4rem;font-size:.82rem">${air?`Winning bid amount (₹), type it or step by ${sv}`:"Press Start bidding to unlock the bid controls"}</div>
       <div class="stepper"><button class="btn" data-act="minus" ${air&&!atBase?"":"disabled"}>− ${sd}</button><input id="bidin" data-bidin type="number" inputmode="numeric" value="${num(l.bid)}" aria-label="Winning bid amount" ${dis}><button class="btn" data-act="plus" ${dis}>+ ${sv}</button></div></div>
-    <div class="tgrid">${TM(aEv()).map(t=>{const left=leftIn(t,p.category),low=left<num(l.bid);return `<button class="tbtn ${l.team===t.id?"sel":""}" style="--h:${hue(t.name)}" data-act="team" data-id="${t.id}" aria-pressed="${l.team===t.id}" ${dis}><span class="top1"><img src="${logoOf(t)}" alt=""><b>${esc(t.name)}</b></span><small class="${low?"low":""}">${teamPlayers(t.id).length} players · ${isFinite(left)?fmt(left)+" left in "+p.category:"no cap in "+p.category}</small></button>`}).join("")}</div>
+    <div class="tgrid cols" style="--n:${(c=>c<=3?Math.max(c,1):c===4?2:3)(TM(aEv()).length)}">${TM(aEv()).map(t=>{const left=leftIn(t,p.category),low=left<num(l.bid);return `<button class="tbtn ${l.team===t.id?"sel":""}" style="--h:${hue(t.name)}" data-act="team" data-id="${t.id}" aria-pressed="${l.team===t.id}" ${dis}><span class="top1"><img src="${logoOf(t)}" alt=""><b>${esc(t.name)}</b></span><small class="${low?"low":""}">${teamPlayers(t.id).length} players · ${isFinite(left)?fmt(left)+" left in "+p.category:"no cap in "+p.category}</small></button>`}).join("")}</div>
     <div class="acts"><button class="btn good lg" data-act="sold" ${dis}>✓ SOLD</button><button class="btn bad lg" data-act="unsold" ${dis}>✕ UNSOLD</button><button class="btn lg" data-act="undo" ${!air&&l.log.length?"":"disabled"}>↶ Undo</button></div>
   </section></div>`}
 
