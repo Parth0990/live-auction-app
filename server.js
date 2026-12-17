@@ -12,8 +12,8 @@ const db = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, { auth: { persistSes
 
 /* table -> allowed columns (anything else sent by a client is dropped) */
 const TABLES = {
-  players: ["id", "sr", "name", "photo", "role", "category", "available", "status", "team", "price"],
-  teams: ["id", "name", "logo", "captain", "owner", "owner_photo"],
+  players: ["id", "event", "sr", "name", "photo", "role", "category", "available", "status", "team", "price"],
+  teams: ["id", "event", "name", "logo", "captain", "owner", "owner_photo"],
   events: ["id", "name", "logo", "date", "time", "status", "step", "steps", "cap", "base"],
 };
 const IMG = { players: ["photo"], teams: ["logo", "owner_photo"], events: ["logo"] };
