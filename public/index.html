@@ -610,7 +610,7 @@ const evOf=x=>x.event||(state.events[0]?state.events[0].id:null);
 const evId=()=>{if(state.events.some(e=>e.id===curEv))return curEv;const l=state.live;if(l&&l.eventId&&state.events.some(e=>e.id===l.eventId))return l.eventId;return state.events[0]?state.events[0].id:null};
 const aEv=()=>state.live&&state.live.eventId||evId();
 const PL=(id=evId())=>state.players.filter(p=>evOf(p)===id);
-const TM=(id=evId())=>state.teams.filter(t=>evOf(t)===id);
+const TM=(id=evId())=>state.teams.filter(t=>evOf(t)===id).sort((a,b)=>String(a.name).localeCompare(String(b.name),undefined,{sensitivity:"base",numeric:true}));
 const evOpt=sel=>state.events.length?state.events.map(e=>`<option value="${e.id}" ${e.id===sel?"selected":""}>${esc(e.name)}</option>`).join(""):'<option value="">Create an event first</option>';
 const evBar=()=>state.events.length?`<div class="panel evbar"><label>Event<select data-evsel>${state.events.map(e=>`<option value="${e.id}" ${e.id===evId()?"selected":""}>${esc(e.name)} · ${esc(e.date)}</option>`).join("")}</select></label><span class="muted">Players and teams below belong to this event.</span></div>`:"";
 const spentIn=(id,c)=>teamPlayers(id).filter(p=>p.category===c).reduce((s,p)=>s+p.price,0);

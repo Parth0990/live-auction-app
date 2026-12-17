@@ -37,7 +37,7 @@ const ver = r => new Date(r.updated_at || 0).getTime();
 const view = (t, r) => { const { updated_at, ...x } = r; for (const f of IMG[t]) if (x[f]) x[f] = `/api/img/${t}/${r.id}/${f}?v=${ver(r)}`; return x; };
 const stateStr = () => stateJson ??= JSON.stringify({
   players: [...mem.players.values()].map(r => view("players", r)),
-  teams: [...mem.teams.values()].map(r => view("teams", r)),
+  teams: [...mem.teams.values()].sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: "base", numeric: true })).map(r => view("teams", r)),
   events: [...mem.events.values()].map(r => view("events", r)),
   live,
 });
@@ -68,7 +68,7 @@ const wrap = fn => (req, res) => fn(req, res).catch(e => { console.error("API er
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: "15mb" }));
-app.use(express.static(path.join(path.dirname(fileURLToPath(import.meta.url)), "public")));
+app.use(express.static(path.join(path.dirname(fileURLToPath(import.meta.url)), "public"), { setHeaders: res => res.setHeader("Cache-Control", "no-cache") }));
 
 app.get("/api/health", (_, res) => res.json({ ok: true }));
 app.get("/api/rev", (_, res) => res.json({ rev }));
