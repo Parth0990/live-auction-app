@@ -618,7 +618,7 @@ async function pdfPlayers(){
     body:bySr().map((p,i)=>[p.sr||i+1,p.name,p.role,p.category,p.available?"Available":"Unavailable",p.status[0].toUpperCase()+p.status.slice(1),p.team?(team(p.team)||{}).name:"-",p.status==="sold"?fmtPdf(p.price):"-"]),
     headStyles:HEAD,styles:{fontSize:9,cellPadding:5},alternateRowStyles:{fillColor:[243,245,250]},margin:{left:40,right:40}});
   deliver(d,"Live-Auction-Player-List.pdf")}
-const rasterLogo=t=>new Promise(r=>{if(t.logo)return r(t.logo);const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=c.height=128;c.getContext("2d").drawImage(im,0,0,128,128);r(c.toDataURL("image/png"))};im.onerror=()=>r(null);im.src=logoOf(t)});
+const rasterLogo=t=>new Promise(r=>{if(t.logo)return pngOf(t.logo).then(r);const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=c.height=128;c.getContext("2d").drawImage(im,0,0,128,128);r(c.toDataURL("image/png"))};im.onerror=()=>r(null);im.src=logoOf(t)});
 async function pdfTeams(){
   if(!state.teams.length)return toast("Create teams first.");
   await prepPdf();const d=mkDoc("Final team list","Squads, captains and spend");if(!d)return noLib();
@@ -940,7 +940,7 @@ document.addEventListener("input",e=>{
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&L().result){dismissedAt=L().result.at;syncOverlay()}});
 /* ---------- live sync with the backend API (Supabase) ---------- */
 const Sync=(()=>{
-  let on=false,token=null,snap={},q=Promise.resolve(),rev=-1,lastLocal=0,pend=0;
+  let on=false,token=null,snap={},q=Promise.resolve(),rev=-1,lastLocal=0,pend=0,es=null;
   try{token=sessionStorage.getItem("gavel-token")}catch(e){}
   const T=["players","teams","events"];
   const api=async(m,u,b)=>{const r=await fetch("/api"+u,{method:m,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:b?JSON.stringify(b):undefined});if(!r.ok)throw new Error(r.status);return r.status===204?null:r.json()};
@@ -951,15 +951,21 @@ const Sync=(()=>{
     const cur=mk(state),prev=snap,ops=[];snap=cur;
     for(const k in cur)if(prev[k]!==cur[k]){if(k==="live")ops.push(["PUT","/live",JSON.parse(cur[k])]);else{const[t,id]=k.split("/");ops.push(prev[k]?["PUT","/"+t+"/"+id,JSON.parse(cur[k])]:["POST","/"+t,JSON.parse(cur[k])])}}
     for(const k in prev)if(!(k in cur)){const[t,id]=k.split("/");ops.push(["DELETE","/"+t+"/"+id])}
-    ops.forEach(o=>{pend++;q=q.then(()=>api(...o)).catch(()=>{snap={};toast("Sync failed. Will retry on your next change.")}).then(()=>{pend--})})}
+    ops.sort((a,b)=>(b[1]==="/live")-(a[1]==="/live"));ops.forEach(o=>{pend++;q=q.then(()=>api(...o)).catch(()=>{snap={};toast("Sync failed. Will retry on your next change.")}).then(()=>{pend--})})}
   function adopt(x){x=norm(x);if(JSON.stringify(x)===JSON.stringify(state))return;state=x;mem=x;snap=mk(x);try{localStorage.setItem(KEY,JSON.stringify(x))}catch(e){}render()}
   async function poll(){
     try{const a=document.activeElement,busy=a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&session;
       if(!busy&&!pend&&Date.now()-lastLocal>2000){const v=(await api("GET","/rev")).rev;if(v!==rev){const x=await api("GET","/state");rev=v;adopt(x)}}}catch(e){}
-    setTimeout(poll,1200)}
+    setTimeout(poll,es&&es.readyState===1?4000:1200)}
+  function stream(){
+    if(!window.EventSource)return;
+    es=new EventSource("/api/stream");
+    es.addEventListener("live",e=>{if(session==="admin")return;const a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&session&&tab!=="live")return;
+      try{const l=JSON.parse(e.data);if(JSON.stringify(l)===JSON.stringify(state.live))return;state.live=l;snap.live=JSON.stringify(l);try{localStorage.setItem(KEY,JSON.stringify(state))}catch(x){}render()}catch(x){}});
+    es.addEventListener("data",async e=>{if(session==="admin")return;try{const v=JSON.parse(e.data).rev,x=await api("GET","/state");rev=v;adopt(x)}catch(x){}})}
   async function init(){try{const x=await api("GET","/state");rev=(await api("GET","/rev")).rev;on=true;state=norm(x);mem=state;snap=mk(state);
       if(session==="admin"&&!token){session=null;try{sessionStorage.removeItem(SKEY)}catch(e){}}
-      render();poll()}catch(e){on=false}}
+      render();stream();poll()}catch(e){on=false}}
   return{init,push,on:()=>on,
     async login(u,p){try{const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:u,password:p})});if(!r.ok)return null;const j=await r.json();token=j.token;try{sessionStorage.setItem("gavel-token",token)}catch(e){}return j.role}catch(e){return null}},
     logout(){token=null;try{sessionStorage.removeItem("gavel-token")}catch(e){}}}
