@@ -449,6 +449,11 @@ input,select{padding:.45rem .58rem;font-size:.82rem}label{font-size:.73rem}
     max-height: 330px !important;
   }
 }
+.tier{display:grid;grid-template-columns:1fr 1fr auto;gap:.5rem;align-items:end}.tiers{display:grid;gap:.5rem}.hint2{font-size:.72rem;color:var(--muted)}
+main:has(.desk) .leader.big{padding:.8rem 1.5rem .8rem .8rem;gap:1.1rem;border-radius:22px}
+main:has(.desk) .leader.big img{width:88px;height:88px;border-radius:18px;object-fit:cover}
+main:has(.desk) .leader.big b{font-size:1.9rem;line-height:1.15}main:has(.desk) .leader.big small{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase}
+@media(max-width:600px){main:has(.desk) .leader.big{max-width:none;width:100%}main:has(.desk) .leader.big img{width:64px;height:64px}main:has(.desk) .leader.big b{font-size:1.35rem}}
 </style>
 </head>
 <body>
@@ -510,7 +515,20 @@ function toast(msg){const h=$("#toast-host");h.innerHTML=`<div class="toast" rol
 const L=()=>state.live;
 const running=()=>L().phase==="running";
 const baseOf=p=>{const ev=event(L().eventId);return ev?num(ev.base[p.category]):0};
-const stepOf=()=>{const ev=event(L().eventId);return ev&&num(ev.step)>0?num(ev.step):1000};
+const stepsOf=e=>Array.isArray(e.steps)&&e.steps.length?e.steps:[{from:0,step:num(e.step)>0?num(e.step):1000}];
+const stepAt=(ev,bid)=>{const t=stepsOf(ev).slice().sort((a,b)=>b.from-a.from).find(x=>bid>=num(x.from));return t?num(t.step):1000};
+const stepOf=()=>{const ev=event(L().eventId);return ev?stepAt(ev,num(L().bid)):1000};
+const stepDown=()=>{const ev=event(L().eventId);return ev?stepAt(ev,num(L().bid)-1):1000};
+const bySr=()=>[...state.players].sort((a,b)=>(num(a.sr)||1e9)-(num(b.sr)||1e9));
+const nextSr=()=>Math.max(0,...state.players.map(p=>num(p.sr)))+1;
+const tierRow=(t,first)=>`<div class="tier"><label>From bid (₹)<input type="number" name="tf" min="0" value="${t.from}" ${first?"readonly":""} required></label><label>Step (₹)<input type="number" name="ts" min="1" value="${t.step}" required></label>${first?"<span></span>":'<button type="button" class="btn sm ghost" data-act="delTier" aria-label="Remove step level">✕</button>'}</div>`;
+const tierEditor=ts=>`<div class="tiers"><span class="eyebrow">Bid step levels (₹)</span><span class="hint2">Each step applies from the bid amount shown. Example: from 0 step 1,000, then from 50,000 step 2,000.</span>${ts.map((t,i)=>tierRow(t,i===0)).join("")}<button type="button" class="btn sm" data-act="addTier">+ Add step level</button></div>`;
+function readTiers(f){
+  const fs=[...f.querySelectorAll("[name=tf]")].map(x=>num(x.value)),ss=[...f.querySelectorAll("[name=ts]")].map(x=>num(x.value));
+  const t=fs.map((v,i)=>({from:v,step:ss[i]})).sort((a,b)=>a.from-b.from);
+  if(t.some(x=>!(x.step>0))){toast("Every bid step must be above 0.");return null}
+  if(new Set(t.map(x=>x.from)).size!==t.length){toast("Two step levels start at the same amount.");return null}
+  t[0].from=0;return t}
 function pool(){return state.players.filter(p=>p.available)}
 function list(){const l=L();const ids=(l.order||[]).filter(id=>player(id));const rest=state.players.filter(p=>!ids.includes(p.id)).map(p=>p.id);
   return ids.concat(rest).map(player).filter(p=>p.available&&p.status!=="sold"&&(l.filter==="All"||p.category===l.filter))}
@@ -534,7 +552,7 @@ function randomPick(){
   const pick=(inCat.length?inCat:cand)[Math.floor(Math.random()*(inCat.length?inCat.length:cand.length))];
   setCursor(pick.id);save();
 }
-function nudgeBid(dir){const l=L(),p=player(l.cursor);if(!p||!l.onAir)return;if(dir<0&&num(l.bid)<=baseOf(p))return;l.bid=Math.max(baseOf(p),num(l.bid)+dir*stepOf());if(l.team)l.history.unshift({team:l.team,amt:l.bid});save()}
+function nudgeBid(dir){const l=L(),p=player(l.cursor);if(!p||!l.onAir)return;if(dir<0&&num(l.bid)<=baseOf(p))return;l.bid=Math.max(baseOf(p),dir>0?num(l.bid)+stepOf():num(l.bid)-stepDown());if(l.team)l.history.unshift({team:l.team,amt:l.bid});save()}
 function pickTeam(id){const l=L();if(!l.onAir)return;l.team=l.team===id?null:id;if(l.team)l.history.unshift({team:id,amt:num(l.bid)});save()}
 function resolve(type){
   const l=L(),p=player(l.cursor);if(!p)return;
@@ -567,12 +585,18 @@ function restart(){
 function endAuction(){const l=L(),ev=event(l.eventId);if(ev)ev.status="completed";l.phase="complete";l.cursor=null;l.onAir=false;save()}
 
 /* ---------- PDF ---------- */
+let pdfEv={name:"Live Auction App",logo:null};
+const pngOf=src=>new Promise(r=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=c.height=128;c.getContext("2d").drawImage(im,0,0,128,128);r(c.toDataURL("image/png"))};im.onerror=()=>r(null);im.src=src});
+async function prepPdf(){
+  const ev=event(L().eventId)||[...state.events].sort((a,b)=>(b.date||"").localeCompare(a.date||""))[0];
+  pdfEv={name:ev?ev.name:"Live Auction App",logo:null};
+  try{pdfEv.logo=await pngOf(ev&&ev.logo?ev.logo:"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(MARK.replace("currentColor","#f0b03a").replace("<svg ",'<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" ')))}catch(e){}}
 function mkDoc(title,sub){
   const J=window.jspdf&&window.jspdf.jsPDF;if(!J)return null;
   const d=new J({unit:"pt",format:"a4"});
   d.setFillColor(11,17,40);d.rect(0,0,595,70,"F");
-  d.setTextColor(240,176,58);d.setFont("helvetica","bold");d.setFontSize(20);d.text("LIVE AUCTION APP",40,34);
-  d.setTextColor(238,242,255);d.setFontSize(11);d.setFont("helvetica","normal");d.text(title,40,54);
+  d.setTextColor(240,176,58);d.setFont("helvetica","bold");const tx=pdfEv.logo?96:40;if(pdfEv.logo){try{d.addImage(pdfEv.logo,"PNG",40,13,44,44)}catch(e){}}d.setFontSize(18);d.text(String(pdfEv.name).toUpperCase().slice(0,38),tx,34);
+  d.setTextColor(238,242,255);d.setFontSize(11);d.setFont("helvetica","normal");d.text(title,tx,54);
   d.setFontSize(9);d.text(sub+"  |  Generated "+new Date().toLocaleString(),555,54,{align:"right"});
   return d}
 const HEAD={fillColor:[15,23,48],textColor:[240,176,58],fontStyle:"bold"};
@@ -585,26 +609,26 @@ async function deliver(d,name){
   }catch(e){toast(e&&e.code==="declined"?"Download cancelled.":"Could not save the PDF here.")}
 }
 const noLib=()=>toast("PDF library did not load. Check your connection and try again.");
-function pdfPlayers(){
+async function pdfPlayers(){
   if(!state.players.length)return toast("Add players first.");
-  const d=mkDoc("Player list","All registered players");if(!d)return noLib();
+  await prepPdf();const d=mkDoc("Player list","All registered players");if(!d)return noLib();
   d.setTextColor(40);d.setFontSize(10);
   d.text(`${state.players.length} players  |  ${state.players.filter(p=>p.available).length} available  |  ${state.players.filter(p=>p.status==="sold").length} sold  |  ${state.players.filter(p=>p.status==="unsold").length} unsold`,40,96);
-  d.autoTable({startY:108,head:[["#","Player","Role","Category","Availability","Status","Team","Sold price"]],
-    body:state.players.map((p,i)=>[i+1,p.name,p.role,p.category,p.available?"Available":"Unavailable",p.status[0].toUpperCase()+p.status.slice(1),p.team?(team(p.team)||{}).name:"-",p.status==="sold"?fmtPdf(p.price):"-"]),
+  d.autoTable({startY:108,head:[["Sr","Player","Role","Category","Availability","Status","Team","Sold price"]],
+    body:bySr().map((p,i)=>[p.sr||i+1,p.name,p.role,p.category,p.available?"Available":"Unavailable",p.status[0].toUpperCase()+p.status.slice(1),p.team?(team(p.team)||{}).name:"-",p.status==="sold"?fmtPdf(p.price):"-"]),
     headStyles:HEAD,styles:{fontSize:9,cellPadding:5},alternateRowStyles:{fillColor:[243,245,250]},margin:{left:40,right:40}});
   deliver(d,"Live-Auction-Player-List.pdf")}
 const rasterLogo=t=>new Promise(r=>{if(t.logo)return r(t.logo);const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=c.height=128;c.getContext("2d").drawImage(im,0,0,128,128);r(c.toDataURL("image/png"))};im.onerror=()=>r(null);im.src=logoOf(t)});
 async function pdfTeams(){
   if(!state.teams.length)return toast("Create teams first.");
-  const d=mkDoc("Final team list","Squads, captains and spend");if(!d)return noLib();
+  await prepPdf();const d=mkDoc("Final team list","Squads, captains and spend");if(!d)return noLib();
   const logos=await Promise.all(state.teams.map(rasterLogo));
   d.setTextColor(60);d.setFont("helvetica","normal");d.setFontSize(10);
   d.text(`${state.teams.length} teams  |  ${state.players.filter(p=>p.status==="sold").length} players sold  |  Total spent ${fmtPdf(state.teams.reduce((a,t)=>a+spent(t.id),0))}`,40,92);
   let y=108;
   state.teams.forEach((t,i)=>{
     const ps=teamPlayers(t.id);
-    if(y+70+(ps.length?24+ps.length*20:44)>800){d.addPage();y=50}
+    if(y+70+(t.captain?20:0)+(ps.length?24+ps.length*20:44)>800){d.addPage();y=50}
     d.setFillColor(15,23,48);d.roundedRect(40,y,515,64,8,8,"F");
     d.setFillColor(240,176,58);d.roundedRect(40,y,6,64,3,3,"F");
     if(logos[i]){try{d.addImage(logos[i],"PNG",58,y+8,48,48)}catch(e){}}
@@ -613,7 +637,7 @@ async function pdfTeams(){
     d.setTextColor(200,208,235);d.setFont("helvetica","normal");d.setFontSize(9);d.text(`${ps.length} player${ps.length===1?"":"s"}`,543,y+27,{align:"right"});
     d.setFont("helvetica","bold");d.setFontSize(13);d.setTextColor(255,255,255);d.text(fmtPdf(spent(t.id)),543,y+46,{align:"right"});
     d.autoTable({startY:y+70,head:[["#","Player","Role","Category","Price"]],
-      body:ps.length?ps.map((p,k)=>[k+1,p.name,p.role,p.category,fmtPdf(p.price)]):[["","No players signed yet","","",""]],
+      body:[...(t.captain?[["C",t.captain+" (Captain)","Captain","-","-"]]:[]),...(ps.length?ps.map((p,k)=>[k+1,p.name,p.role,p.category,fmtPdf(p.price)]):[["","No players signed yet","","",""]])],didParseCell:h=>{if(t.captain&&h.section==="body"&&h.row.index===0){h.cell.styles.fontStyle="bold";h.cell.styles.fillColor=[255,243,214]}},
       headStyles:HEAD,styles:{fontSize:9,cellPadding:4},alternateRowStyles:{fillColor:[243,245,250]},margin:{left:40,right:40}});
     y=d.lastAutoTable.finalY+24;
   });
@@ -622,11 +646,11 @@ async function pdfTeams(){
     d.setFont("helvetica","bold");d.setFontSize(13);d.setTextColor(15,23,48);d.text("Unsold players",40,y);
     d.autoTable({startY:y+8,head:[["Player","Role","Category"]],body:un.map(p=>[p.name,p.role,p.category]),headStyles:HEAD,styles:{fontSize:9,cellPadding:4},margin:{left:40,right:40}})}
   deliver(d,"Live-Auction-Final-Teams.pdf")}
-function pdfEvents(){
+async function pdfEvents(){
   if(!state.events.length)return toast("Schedule an event first.");
-  const d=mkDoc("Auction events","Schedule and base prices");if(!d)return noLib();
+  await prepPdf();const d=mkDoc("Auction events","Schedule and base prices");if(!d)return noLib();
   d.autoTable({startY:90,head:[["Event","Date","Time","Status","Base A","Base B","Base C","Max A","Max B","Max C","Step"]],
-    body:state.events.map(e=>[e.name,e.date,e.time,e.status,...CATS.map(c=>fmtPdf(e.base[c])),...CATS.map(c=>e.cap&&e.cap[c]!==undefined?fmtPdf(e.cap[c]):"-"),fmtPdf(e.step)]),
+    body:state.events.map(e=>[e.name,e.date,e.time,e.status,...CATS.map(c=>fmtPdf(e.base[c])),...CATS.map(c=>e.cap&&e.cap[c]!==undefined?fmtPdf(e.cap[c]):"-"),stepsOf(e).map(t=>fmtPdf(t.from)+": "+fmtPdf(t.step)).join(", ")]),
     headStyles:HEAD,styles:{fontSize:9,cellPadding:5},margin:{left:40,right:40}});
   deliver(d,"Live-Auction-Events.pdf")}
 
@@ -661,8 +685,8 @@ function vDashboard(){
   </div>`}
 
 function playerRows(admin){
-  return state.players.map(p=>`<tr data-text="${esc((p.name+" "+p.role+" "+p.category+" "+p.status).toLowerCase())}">
-    <td><div class="row" style="flex-wrap:nowrap">${avatar(p,34)}<b>${esc(p.name)}</b></div></td>
+  return bySr().map(p=>`<tr data-text="${esc(((p.sr||"")+" "+p.name+" "+p.role+" "+p.category+" "+p.status).toLowerCase())}">
+    <td class="num">${p.sr||"–"}</td><td><div class="row" style="flex-wrap:nowrap">${avatar(p,34)}<b>${esc(p.name)}</b></div></td>
     <td>${esc(p.role)}</td><td><span class="badge cat-${p.category}">Category ${p.category}</span></td>
     <td>${admin&&p.status!=="sold"?`<button class="btn sm" data-act="toggleAvail" data-id="${p.id}">${p.available?"Available":"Unavailable"}</button>`:`<span class="badge ${p.available?"st-sold":"st-unsold"}">${p.available?"Available":"Unavailable"}</span>`}</td>
     <td><span class="badge st-${p.status}">${p.status}</span></td>
@@ -671,6 +695,7 @@ function playerRows(admin){
 function vPlayers(admin){
   const ep=editing.player&&player(editing.player);
   const form=admin?`<form class="panel f" data-form="${ep?"savePlayer":"addPlayer"}" data-id="${ep?ep.id:""}"><h3>${ep?"Edit player":"Add player"}</h3>
+    <label>Sr no.<input name="sr" type="number" min="1" required value="${ep?ep.sr||nextSr():nextSr()}"></label>
     <label>Name<input name="name" required maxlength="40" value="${esc(ep?ep.name:"")}"></label>
     <label>Photo (optional)${ep&&ep.photo?'<span class="hint2">Leave empty to keep the current photo</span>':""}<input name="photo" type="file" accept="image/*"></label>
     <label>Role<select name="role">${ROLES.map(r=>`<option ${ep&&ep.role===r?"selected":""}>${r}</option>`).join("")}</select></label>
@@ -679,7 +704,7 @@ function vPlayers(admin){
     <div class="row"><button class="btn primary">${ep?"Save changes":"Add player"}</button>${ep?'<button type="button" class="btn" data-act="cancelEdit">Cancel</button>':""}</div></form>`:"";
   const table=state.players.length?`<div style="display:grid;gap:.8rem;min-width:0">
     <input type="search" data-filter="#ptable" placeholder="Search players, roles, categories…" aria-label="Search players">
-    <div class="tw"><table id="ptable"><thead><tr><th>Player</th><th>Role</th><th>Category</th><th>Availability</th><th>Status</th><th>Team</th><th>Price</th>${admin?"<th></th>":""}</tr></thead><tbody>${playerRows(admin)}</tbody></table></div></div>`
+    <div class="tw"><table id="ptable"><thead><tr><th>Sr</th><th>Player</th><th>Role</th><th>Category</th><th>Availability</th><th>Status</th><th>Team</th><th>Price</th>${admin?"<th></th>":""}</tr></thead><tbody>${playerRows(admin)}</tbody></table></div></div>`
     :`<div class="panel empty"><h3>No players yet</h3><p>${admin?"Use the form to add your first player.":"Players will appear once the admin adds them."}</p></div>`;
   return head("Players",`${state.players.length} registered. Only available players enter the auction.`,`<button class="btn" data-act="pdfPlayers">⬇ Download player list</button>`)+(admin?`<div class="split">${form}${table}</div>`:table)}
 
@@ -706,24 +731,25 @@ function vTeams(admin){
 function evCard(e,admin){
   const dd=daysUntil(e.date);
   const when=e.status==="live"?"Live now":e.status==="completed"?"Completed":dd===0?"Today":dd>0?`In ${dd} day${dd===1?"":"s"}`:`${-dd} day${dd===-1?"":"s"} ago`;
-  const edit=admin&&e.status==="scheduled";
+  const edit=admin;
   return `<article class="panel ev"><div class="row" style="justify-content:space-between"><span class="badge st-${e.status==="live"?"live":e.status==="completed"?"sold":"pending"}">${e.status}</span><span class="when">${when}</span></div>
-    <h3 style="margin-top:.6rem;overflow-wrap:anywhere">${esc(e.name)}</h3><div class="muted">${prettyDate(e.date,e.time)} · bid step ${fmt(e.step)}</div>
-    ${edit?`<form class="f" data-form="editBase" data-id="${e.id}" style="margin-top:.8rem"><span class="eyebrow">Base price (₹)</span><div class="three">${CATS.map(c=>`<label><span class="badge cat-${c}" style="width:max-content">Cat ${c}</span><input type="number" min="1" name="${c}" value="${e.base[c]}" required></label>`).join("")}</div>
+    <h3 style="margin-top:.6rem;overflow-wrap:anywhere">${esc(e.name)}</h3><div class="muted">${prettyDate(e.date,e.time)} · bid step ${stepsOf(e).map(t=>fmt(t.step)).join(" → ")}</div>
+    ${edit?`<form class="f" data-form="editBase" data-id="${e.id}" style="margin-top:.8rem"><label>Event name<input name="ename" required maxlength="50" value="${esc(e.name)}"></label><div class="two"><label>Date<input type="date" name="date" required value="${e.date}"></label><label>Time<input type="time" name="time" required value="${e.time}"></label></div><label>Event logo${e.logo?'<span class="hint2">Leave empty to keep the current logo</span>':""}<input type="file" name="elogo" accept="image/*"></label><span class="eyebrow">Base price (₹)</span><div class="three">${CATS.map(c=>`<label><span class="badge cat-${c}" style="width:max-content">Cat ${c}</span><input type="number" min="1" name="${c}" value="${e.base[c]}" required></label>`).join("")}</div>
       <span class="eyebrow">Max spend per team in each category (₹)</span><div class="three">${CATS.map(c=>`<label><span class="badge cat-${c}" style="width:max-content">Cat ${c}</span><input type="number" min="1" name="cap${c}" value="${e.cap&&e.cap[c]!==undefined?e.cap[c]:""}" required></label>`).join("")}</div>
-      <label>Bid step (₹)<input type="number" min="1" name="step" value="${e.step}" required></label>
+      ${tierEditor(stepsOf(e))}
       <div class="row"><button class="btn sm">Save</button><button type="button" class="btn sm ghost" data-act="delEvent" data-id="${e.id}">Delete event</button></div></form>`
     :`<div class="bp">${CATS.map(c=>`<div><span class="badge cat-${c}" style="width:max-content">Cat ${c}</span><b class="num">${fmt(e.base[c])}</b><span class="muted">${e.cap&&e.cap[c]!==undefined?"max "+fmt(e.cap[c]):"no cap"}</span></div>`).join("")}</div>`}
-    ${edit?`<div style="margin-top:.8rem"><button class="btn primary sm" data-tab="live">Open auction desk</button></div>`:""}</article>`}
+    ${admin&&e.status==="scheduled"?`<div style="margin-top:.8rem"><button class="btn primary sm" data-tab="live">Open auction desk</button></div>`:""}</article>`}
 function vEvents(admin){
   const form=admin?`<form class="panel f" data-form="addEvent"><h3>Schedule event</h3>
     <label>Event name<input name="name" required maxlength="50"></label>
     <div class="two"><label>Date<input type="date" name="date" required min="${isoToday()}"></label><label>Time<input type="time" name="time" required></label></div>
+    <label>Event logo (optional)<input type="file" name="elogo" accept="image/*"></label>
     <span class="eyebrow">Base price per category (₹)</span>
     <div class="three">${CATS.map(c=>`<label>Category ${c}<input type="number" name="${c}" min="1" required></label>`).join("")}</div>
     <span class="eyebrow">Max spend per team in each category (₹)</span>
     <div class="three">${CATS.map(c=>`<label>Category ${c}<input type="number" name="cap${c}" min="1" required></label>`).join("")}</div>
-    <label>Bid step (₹)<input type="number" name="step" min="1" value="1000" required></label>
+    ${tierEditor([{from:0,step:1000}])}
     <button class="btn primary">Schedule event</button></form>`:"";
   const list=state.events.length?`<div class="grid">${[...state.events].sort((a,b)=>a.date.localeCompare(b.date)).map(e=>evCard(e,admin)).join("")}</div>`:`<div class="panel empty"><h3>No events scheduled</h3><p>${admin?"Schedule your first auction event.":"Auction events will show up here."}</p></div>`;
   return head("Auction events","Dates and the base price each category opens at.",`<button class="btn" data-act="pdfEvents">⬇ Events PDF</button>`)+(admin?`<div class="split">${form}<div>${list}</div></div>`:list)}
@@ -735,7 +761,7 @@ function statsBar(admin){
   return `<div class="bar"><span class="chip">Total players <b class="num">${av.length}</b></span><span class="chip">Sold <b class="num">${sold}</b></span><span class="chip">Remaining <b class="num">${rem}</b></span><span class="sp"></span>
     ${admin?`<div class="fbar">`+["All",...CATS].map(c=>`<button class="ctab" data-act="filter" data-v="${c}" aria-pressed="${l.filter===c}">${c==="All"?"All":"Category "+c} (${cnt(c)})</button>`).join("")+`<button class="btn bad sm" data-act="restart">${armed.restart?"Click again to confirm":"↻ Restart auction"}</button></div>`:""}</div>`}
 const photoHtml=p=>`<div class="photo cat-${p.category}">${p.photo?`<img src="${p.photo}" alt="${esc(p.name)}">`:`<span>${esc(initials(p.name))}</span>`}</div>`;
-const tagsHtml=p=>`<div class="tags"><span class="tag">${esc(p.role)}</span><span class="tag">Category ${p.category}</span><span class="tag">Base ${fmt(baseOf(p))}</span>${p.status==="unsold"?`<span class="tag" style="color:var(--unsold)">Unsold earlier</span>`:""}</div>`;
+const tagsHtml=p=>`<div class="tags">${p.sr?`<span class="tag">Sr ${p.sr}</span>`:""}<span class="tag">${esc(p.role)}</span><span class="tag">Category ${p.category}</span><span class="tag">Base ${fmt(baseOf(p))}</span>${p.status==="unsold"?`<span class="tag" style="color:var(--unsold)">Unsold earlier</span>`:""}</div>`;
 
 function adminDesk(){
   const l=L(),ls=list(),cur=player(l.cursor);
@@ -743,7 +769,7 @@ function adminDesk(){
   const air=!!l.onAir;
   if(!air||(viewIdx!=null&&!l.log[viewIdx]))viewIdx=null;
   const past=viewIdx!=null?l.log[viewIdx]:null;
-  const sv=stepOf().toLocaleString("en-IN");
+  const sv=stepOf().toLocaleString("en-IN"),sd=stepDown().toLocaleString("en-IN");
   const canPrev=air?(viewIdx==null?l.log.length>0:viewIdx<l.log.length-1):true;
   const canNext=air?viewIdx!=null:true;
   const mid=past?`Viewing result ${viewIdx+1} of ${l.log.length}<br><span class="muted">Your live bid is unaffected</span>`
@@ -762,7 +788,7 @@ function adminDesk(){
   return `<div class="desk">${photoHtml(p)}<section class="dpanel">${nav}
     <div class="namerow"><div style="min-width:0"><div class="pname">${esc(p.name)}</div>${tagsHtml(p)}</div>${airUi}</div>
     <div><div class="muted" style="margin-bottom:.4rem;font-size:.82rem">${air?`Winning bid amount (₹), type it or step by ${sv}`:"Press Start bidding to unlock the bid controls"}</div>
-      <div class="stepper"><button class="btn" data-act="minus" ${air&&!atBase?"":"disabled"}>− ${sv}</button><input id="bidin" data-bidin type="number" inputmode="numeric" value="${num(l.bid)}" aria-label="Winning bid amount" ${dis}><button class="btn" data-act="plus" ${dis}>+ ${sv}</button></div></div>
+      <div class="stepper"><button class="btn" data-act="minus" ${air&&!atBase?"":"disabled"}>− ${sd}</button><input id="bidin" data-bidin type="number" inputmode="numeric" value="${num(l.bid)}" aria-label="Winning bid amount" ${dis}><button class="btn" data-act="plus" ${dis}>+ ${sv}</button></div></div>
     <div class="tgrid">${state.teams.map(t=>{const left=leftIn(t,p.category),low=left<num(l.bid);return `<button class="tbtn ${l.team===t.id?"sel":""}" style="--h:${hue(t.name)}" data-act="team" data-id="${t.id}" aria-pressed="${l.team===t.id}" ${dis}><span class="top1"><img src="${logoOf(t)}" alt=""><b>${esc(t.name)}</b></span><small class="${low?"low":""}">${teamPlayers(t.id).length} players · ${isFinite(left)?fmt(left)+" left in "+p.category:"no cap in "+p.category}</small></button>`}).join("")}</div>
     <div class="acts"><button class="btn good lg" data-act="sold" ${dis}>✓ SOLD</button><button class="btn bad lg" data-act="unsold" ${dis}>✕ UNSOLD</button><button class="btn lg" data-act="undo" ${!air&&l.log.length?"":"disabled"}>↶ Undo</button></div>
   </section></div>`}
@@ -799,13 +825,13 @@ function syncOverlay(){
     <div class="ov-bar" aria-hidden="true"><i style="animation-duration:${left}ms"></i></div></div>`}
 
 function startPanel(){
-  const evs=state.events.filter(e=>e.status!=="completed");
+  const evs=state.events;
   if(!evs.length)return `<div class="panel empty"><h3>No event to run</h3><p>Schedule an event with base prices first, then start it here on event day.</p><button class="btn primary" data-tab="events">Schedule event</button></div>`;
   const today=isoToday();
   return `<div class="grid">${evs.map(e=>{const early=e.date>today;return `<article class="panel ev"><span class="eyebrow">Ready to start</span><h3 style="margin:.3rem 0;overflow-wrap:anywhere">${esc(e.name)}</h3><div class="muted">${prettyDate(e.date,e.time)}</div>
     <div class="bp">${CATS.map(c=>`<div><span class="badge cat-${c}" style="width:max-content">Cat ${c}</span><b class="num">${fmt(e.base[c])}</b><span class="muted">${e.cap&&e.cap[c]!==undefined?"max "+fmt(e.cap[c]):"no cap"}</span></div>`).join("")}</div>
     <p class="muted" style="margin:.8rem 0">${pool().length} available players in the draw. Categories and players come up in random order.</p>
-    <button class="btn primary ${armed[e.id]?"bad":""}" data-act="start" data-id="${e.id}">${early?(armed[e.id]?"Click again to start early":"Start auction (before event date)"):"Start auction"}</button></article>`}).join("")}</div>`}
+    <button class="btn primary ${armed[e.id]?"bad":""}" data-act="${e.status==="completed"?"rerun":"start"}" data-id="${e.id}">${e.status==="completed"?(armed["r"+e.id]?"Click again to confirm restart":"↻ Restart auction"):early?(armed[e.id]?"Click again to start early":"Start auction (before event date)"):"Start auction"}</button></article>`}).join("")}</div>`}
 
 function vLive(admin){
   const l=L(),ev=event(l.eventId);
@@ -815,7 +841,7 @@ function vLive(admin){
   if(l.phase==="complete"){
     const sold=state.players.filter(p=>p.status==="sold"),top=[...sold].sort((a,b)=>b.price-a.price)[0];
     return hd+`<div class="panel empty"><h3>Auction complete</h3><p>${sold.length} players sold${top?`, top buy ${esc(top.name)} at ${fmt(top.price)}`:""}.</p>
-      <div class="row" style="justify-content:center">${pdfBar()}${admin?`<button class="btn ghost" data-act="clearLive">Back to start</button>`:""}</div></div>`}
+      <div class="row" style="justify-content:center">${pdfBar()}${admin?`<button class="btn primary ${armed["r"+l.eventId]?"bad":""}" data-act="rerun" data-id="${l.eventId}">${armed["r"+l.eventId]?"Click again to confirm restart":"↻ Restart auction"}</button><button class="btn ghost" data-act="clearLive">Back to start</button>`:""}</div></div>`}
   if(admin)return hd+startPanel();
   const up=state.events.filter(e=>e.status==="scheduled").sort((a,b)=>a.date.localeCompare(b.date))[0];
   return hd+`<div class="panel empty" style="padding:4rem 1rem"><div class="dots" aria-hidden="true" style="margin-bottom:1rem"><i></i><i></i><i></i></div><h3>No auction is live right now</h3><p>${up?`Next up: <b>${esc(up.name)}</b>, ${prettyDate(up.date,up.time)}.`:"No upcoming events."} This page switches to the live room as soon as bidding begins.</p><button class="btn" data-tab="events">View events</button></div>`}
@@ -866,7 +892,11 @@ const acts={
   minus(){nudgeBid(-1)},plus(){nudgeBid(1)},
   team(d){pickTeam(d.id)},sold(){resolve("sold")},unsold(){resolve("unsold")},undo,restart,end:endAuction,
   closeov(){if(L().result)dismissedAt=L().result.at;syncOverlay()},
-  clearLive(){state.live={phase:"idle",log:[]};save()}
+  clearLive(){state.live={phase:"idle",log:[]};save()},
+  rerun(d){if(!armed["r"+d.id]){armed={["r"+d.id]:true};render();return}armed={};state.players.forEach(p=>{p.status="pending";p.team=null;p.price=0});startAuction(d.id)},
+  addTier(d,b){const box=b.closest(".tiers"),rows=box.querySelectorAll(".tier"),last=rows[rows.length-1],h=document.createElement("div");
+    h.innerHTML=tierRow({from:num(last.querySelector("[name=tf]").value)+10000,step:num(last.querySelector("[name=ts]").value)*2},false);box.insertBefore(h.firstChild,b)},
+  delTier(d,b){b.closest(".tier").remove()}
 };
 function fixIfRunning(){if(running())fixCursor()}
 const forms={
@@ -876,7 +906,7 @@ const forms={
     if(!role){loginErr="Invalid username or password. Check the details and try again.";render();$("#lu").focus();return}
     loginErr="";tab=null;try{sessionStorage.setItem(SKEY,session)}catch(e){}render()},
   async addPlayer(f){const g=k=>f.elements[k];const photo=await readImg(g("photo").files[0],300,400,"image/jpeg",.78);
-    state.players.push({id:uid(),name:g("name").value.trim(),photo,role:g("role").value,category:g("category").value,available:g("available").value==="1",status:"pending",team:null,price:0});fixIfRunning();save();toast("Player added.")},
+    const sr=Math.max(1,num(g("sr").value));if(state.players.some(x=>num(x.sr)===sr))return toast("Sr no. "+sr+" is already used.");state.players.push({id:uid(),sr,name:g("name").value.trim(),photo,role:g("role").value,category:g("category").value,available:g("available").value==="1",status:"pending",team:null,price:0});fixIfRunning();save();toast("Player added.")},
   async addTeam(f){const g=k=>f.elements[k];const logo=await readImg(g("logo").files[0],128,128,"image/png");
     const on=g("capOn").checked,captain=on?g("captain").value.trim():"";if(on&&!captain)return toast("Enter the captain name or switch the toggle off.");const oOn=g("ownOn").checked,owner=oOn?g("owner").value.trim():"";if(oOn&&!owner)return toast("Enter the owner name or switch the toggle off.");const owner_photo=oOn?await readImg(g("ownerPhoto").files[0],200,200,"image/jpeg",.8):"";state.teams.push({id:uid(),name:g("name").value.trim(),logo,captain,owner,owner_photo});save();toast("Team created.")},
   async saveTeam(f,d){const g=k=>f.elements[k],t=team(d.id);if(!t)return;
@@ -889,14 +919,20 @@ const forms={
   async savePlayer(f,d){const g=k=>f.elements[k],p=player(d.id);if(!p)return;
     if(running()&&L().onAir&&L().cursor===p.id&&p.category!==g("category").value)return toast("Take the player off air before changing the category.");
     const photo=await readImg(g("photo").files[0],300,400,"image/jpeg",.78);
-    p.name=g("name").value.trim();if(photo)p.photo=photo;p.role=g("role").value;p.category=g("category").value;p.available=g("available").value==="1";
+    const sr=Math.max(1,num(g("sr").value));if(state.players.some(x=>num(x.sr)===sr&&x.id!==p.id))return toast("Sr no. "+sr+" is already used.");p.sr=sr;p.name=g("name").value.trim();if(photo)p.photo=photo;p.role=g("role").value;p.category=g("category").value;p.available=g("available").value==="1";
     editing.player=null;fixIfRunning();save();toast("Player updated.")},
-  addEvent(f){const g=k=>f.elements[k];state.events.push({id:uid(),name:g("name").value.trim(),date:g("date").value,time:g("time").value,status:"scheduled",step:Math.max(1,num(g("step").value)),cap:Object.fromEntries(CATS.map(c=>[c,Math.max(1,num(g("cap"+c).value))])),base:Object.fromEntries(CATS.map(c=>[c,Math.max(1,num(g(c).value))]))});save();toast("Event scheduled.")},
-  editBase(f,d){const ev=event(d.id),g=k=>f.elements[k];CATS.forEach(c=>ev.base[c]=Math.max(1,num(g(c).value)));ev.step=Math.max(1,num(g("step").value));ev.cap=Object.fromEntries(CATS.map(c=>[c,Math.max(1,num(g("cap"+c).value))]));save();toast("Saved.")}
+  async addEvent(f){const g=k=>f.elements[k],tiers=readTiers(f);if(!tiers)return;const logo=await readImg(g("elogo").files[0],160,160,"image/png");
+    state.events.push({id:uid(),name:g("name").value.trim(),logo,date:g("date").value,time:g("time").value,status:"scheduled",step:tiers[0].step,steps:tiers,cap:Object.fromEntries(CATS.map(c=>[c,Math.max(1,num(g("cap"+c).value))])),base:Object.fromEntries(CATS.map(c=>[c,Math.max(1,num(g(c).value))]))});save();toast("Event scheduled.")},
+  async editBase(f,d){const ev=event(d.id),g=k=>f.elements[k],tiers=readTiers(f);if(!ev||!tiers)return;
+    const logo=await readImg(g("elogo").files[0],160,160,"image/png");
+    CATS.forEach(c=>ev.base[c]=Math.max(1,num(g(c).value)));ev.steps=tiers;ev.step=tiers[0].step;
+    ev.cap=Object.fromEntries(CATS.map(c=>[c,Math.max(1,num(g("cap"+c).value))]));
+    ev.name=g("ename").value.trim();ev.date=g("date").value;ev.time=g("time").value;if(logo)ev.logo=logo;
+    save();toast("Event saved.")}
 };
 document.addEventListener("click",e=>{
   const t=e.target.closest("[data-tab]");if(t){tab=t.dataset.tab;render();window.scrollTo(0,0);return}
-  const b=e.target.closest("[data-act]");if(b&&acts[b.dataset.act])acts[b.dataset.act](b.dataset)});
+  const b=e.target.closest("[data-act]");if(b&&acts[b.dataset.act])acts[b.dataset.act](b.dataset,b)});
 document.addEventListener("submit",e=>{const f=e.target.closest("form[data-form]");if(!f)return;e.preventDefault();forms[f.dataset.form](f,f.dataset)});
 document.addEventListener("input",e=>{
   const s=e.target.closest("[data-filter]");if(s){const q=s.value.toLowerCase();document.querySelectorAll(s.dataset.filter+" tbody tr").forEach(r=>r.hidden=!r.dataset.text.includes(q));return}

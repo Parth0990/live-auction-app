@@ -12,9 +12,9 @@ const db = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, { auth: { persistSes
 
 /* table -> allowed columns (anything else sent by a client is dropped) */
 const TABLES = {
-  players: ["id", "name", "photo", "role", "category", "available", "status", "team", "price"],
+  players: ["id", "sr", "name", "photo", "role", "category", "available", "status", "team", "price"],
   teams: ["id", "name", "logo", "captain", "owner", "owner_photo"],
-  events: ["id", "name", "date", "time", "status", "step", "cap", "base"],
+  events: ["id", "name", "logo", "date", "time", "status", "step", "steps", "cap", "base"],
 };
 const pick = (t, b) => Object.fromEntries(TABLES[t].filter(k => b[k] !== undefined).map(k => [k, b[k]]));
 
