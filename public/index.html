@@ -494,6 +494,12 @@ main .tgrid.cols .tbtn{padding:.8rem .6rem;align-content:center}
   main .tgrid.cols .tbtn{padding:.5rem .5rem}
   main:has(.desk) .leader.big{padding:.5rem 1rem .5rem .6rem}main:has(.desk) .leader.big img{width:64px;height:64px}main:has(.desk) .leader.big b{font-size:1.5rem}
 }
+@media (min-width:821px){
+  main:has(.desk)>.desk{align-items:stretch}
+  main:has(.desk)>.desk>.photo{align-self:stretch;height:auto!important;max-height:none!important;min-height:0!important;aspect-ratio:auto!important;display:block;position:relative}
+  main:has(.desk)>.desk>.photo img{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:cover;object-position:center 22%}
+  main:has(.desk)>.desk>.photo span{position:absolute;inset:0;display:grid;place-items:center}
+}
 </style>
 </head>
 <body>
