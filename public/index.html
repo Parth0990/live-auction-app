@@ -617,7 +617,12 @@ const spentIn=(id,c)=>teamPlayers(id).filter(p=>p.category===c).reduce((s,p)=>s+
 const spent=id=>teamPlayers(id).reduce((s,p)=>s+p.price,0);
 const evFor=()=>{const l=state.live;if(l.eventId&&event(l.eventId))return event(l.eventId);return state.events.filter(e=>e.status!=="completed").sort((a,b)=>a.date.localeCompare(b.date))[0]||state.events[state.events.length-1]||null};
 const capOf=c=>{const ev=evFor();const v=ev&&ev.cap?ev.cap[c]:undefined;return v===undefined||v===""?Infinity:num(v)};
-const leftIn=(t,c)=>capOf(c)-spentIn(t.id,c);
+/* a category is sold out when it has players in the pool and every one of them is sold */
+const catSoldOut=c=>{const ev=evFor();if(!ev)return false;const ps=pool(ev.id).filter(p=>p.category===c);return ps.length>0&&ps.every(p=>p.status==="sold")};
+/* unspent balance of a sold-out category rolls into the next one (A to B to C), and keeps rolling if that one is sold out too */
+const carryIn=(t,c)=>{const i=CATS.indexOf(c);if(i<=0)return 0;const p=CATS[i-1];if(!catSoldOut(p))return 0;const cp=capFor(t,p);return isFinite(cp)?Math.max(0,cp-spentIn(t.id,p)):0};
+const capFor=(t,c)=>{const b=capOf(c);return isFinite(b)?b+carryIn(t,c):b};
+const leftIn=(t,c)=>capFor(t,c)-spentIn(t.id,c);
 const fmtLeft=x=>isFinite(x)?fmt(x):"No cap";
 function save(){persist();render()}
 function toast(msg){const h=$("#toast-host");h.innerHTML=`<div class="toast" role="status">${esc(msg)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>h.innerHTML="",2600)}
@@ -831,7 +836,7 @@ function vPlayers(admin){
 function teamCard(t,admin,cat="All"){
   const ps=teamPlayers(t.id),shown=cat==="All"?ps:ps.filter(p=>p.category===cat);
   return `<article class="panel team"><div class="hd"><img class="logo xl" src="${logoOf(t)}" alt="${esc(t.name)} logo"><div style="min-width:0"><h3 style="overflow-wrap:anywhere">${esc(t.name)}</h3>${t.captain?`<div class="capl"><span class="capb">C</span>${esc(t.captain)}</div>`:""}${t.owner?`<div class="capl">${t.owner_photo?`<img class="ownp" src="${t.owner_photo}" alt="">`:`<span class="capb">O</span>`}${esc(t.owner)} <span class="muted">· Owner</span></div>`:""}<span class="muted">${ps.length} player${ps.length===1?"":"s"} · spent ${fmt(spent(t.id))}</span></div></div>
-    ${evFor()?`<div class="budgets">${CATS.map(c=>`<div><span class="badge cat-${c}">${c}</span><b class="num">${fmtLeft(leftIn(t,c))}</b><span class="muted">${isFinite(capOf(c))?"left of "+fmt(capOf(c)):"spent "+fmt(spentIn(t.id,c))}</span></div>`).join("")}</div>`:""}
+    ${evFor()?`<div class="budgets">${CATS.map(c=>`<div><span class="badge cat-${c}">${c}</span><b class="num">${fmtLeft(leftIn(t,c))}</b><span class="muted">${isFinite(capOf(c))?"left of "+fmt(capFor(t,c))+(carryIn(t,c)>0?" (incl. "+fmt(carryIn(t,c))+" carried)":""):"spent "+fmt(spentIn(t.id,c))}</span></div>`).join("")}</div>`:""}
     <ul>${shown.length?shown.map(p=>`<li><span><b>${esc(p.name)}</b> <span class="badge cat-${p.category}">${esc(p.role)}</span></span><span class="num">${fmt(p.price)}</span></li>`).join(""):`<li class="muted">${cat==="All"?"No players signed yet":"No Category "+cat+" players"}</li>`}</ul>
     ${admin?`<div class="row" style="margin-top:.8rem"><button class="btn sm" data-act="editTeam" data-id="${t.id}">Edit</button>${!ps.length?`<button class="btn sm ghost" data-act="delTeam" data-id="${t.id}">Remove team</button>`:""}</div>`:""}</article>`}
 function vTeams(admin){
