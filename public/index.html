@@ -557,6 +557,7 @@ main .tgrid.cols .tbtn{padding:.8rem .6rem;align-content:center}
 :root[data-theme=light] .ov-x:hover{background:#eef2f8}
 :root[data-theme=light] .ov-bar{background:rgba(24,32,47,.1)}
 :root[data-theme=light] .ov .stamp{text-shadow:0 2px 0 rgba(255,255,255,.6)}
+.pocket{display:flex;flex-wrap:wrap;align-items:baseline;gap:.5rem;justify-content:space-between;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:.5rem .7rem;margin-top:.8rem}.pocket b{font-size:1.15rem;color:var(--accent)}
 </style>
 </head>
 <body>
@@ -616,19 +617,15 @@ const evBar=()=>state.events.length?`<div class="panel evbar"><label>Event<selec
 const spentIn=(id,c)=>teamPlayers(id).filter(p=>p.category===c).reduce((s,p)=>s+p.price,0);
 const spent=id=>teamPlayers(id).reduce((s,p)=>s+p.price,0);
 const evFor=()=>{const l=state.live;if(l.eventId&&event(l.eventId))return event(l.eventId);return state.events.filter(e=>e.status!=="completed").sort((a,b)=>a.date.localeCompare(b.date))[0]||state.events[state.events.length-1]||null};
+/* max bid per player in a category (event.cap) and a total pocket per team (event.purse) */
 const baseCap=(ev,c)=>{const v=ev&&ev.cap?ev.cap[c]:undefined;return v===undefined||v===""?Infinity:num(v)};
+const purseOf=ev=>{const v=ev?ev.purse:undefined;return v===undefined||v===null||v===""||num(v)<=0?Infinity:num(v)};
+const spentAll=id=>teamPlayers(id).reduce((s,p)=>s+p.price,0);
+const pocketLeft=t=>purseOf(event(evOf(t)))-spentAll(t.id);
 const catDone=(ev,c)=>!ev||PL(ev.id).filter(p=>p.category===c&&p.available&&!isCap(p)).every(p=>p.status!=="pending");
-/* a team's budget in a category = its cap + whatever it did not spend in the previous category once that category is finished */
-function budgetOf(t,c){
-  const ev=event(evOf(t)),i=CATS.indexOf(c);let b=baseCap(ev,c);
-  if(i>0&&isFinite(b)){const prev=CATS[i-1];if(catDone(ev,prev)){const pb=budgetOf(t,prev);if(isFinite(pb))b+=Math.max(0,pb-spentIn(t.id,prev))}}
-  return b}
-const capOf=(c,t)=>t?budgetOf(t,c):baseCap(evFor(),c);
-const carryIn=(t,c)=>{const b=budgetOf(t,c),o=baseCap(event(evOf(t)),c);return isFinite(b)&&isFinite(o)?b-o:0};
-/* once a category is finished its unspent balance moves to the next category, so the finished one shows 0 left */
-const xfer=(t,c)=>CATS.indexOf(c)<CATS.length-1&&catDone(event(evOf(t)),c)&&isFinite(budgetOf(t,c));
-const movedOut=(t,c)=>xfer(t,c)?Math.max(0,budgetOf(t,c)-spentIn(t.id,c)):0;
-const leftIn=(t,c)=>xfer(t,c)?0:capOf(c,t)-spentIn(t.id,c);
+const capOf=(c,t)=>baseCap(t?event(evOf(t)):evFor(),c);
+const leftIn=(t,c)=>Math.min(capOf(c,t),pocketLeft(t));   /* the most this team may bid on its next player in category c */
+const limitMsg=(t,c)=>{const cp=capOf(c,t),pk=pocketLeft(t);return pk<cp?t.name+" has only "+fmt(Math.max(0,pk))+" left in its pocket.":"The maximum bid for Category "+c+" is "+fmt(cp)+"."};
 const fmtLeft=x=>isFinite(x)?fmt(x):"No cap";
 function save(){persist();render()}
 function toast(msg){const h=$("#toast-host");h.innerHTML=`<div class="toast" role="status">${esc(msg)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>h.innerHTML="",2600)}
@@ -680,7 +677,7 @@ function pickTeam(id){
   const l=L(),p=player(l.cursor),t=team(id);if(!l.onAir||!p||!t)return;
   if(l.team===id)return toast(t.name+" already leads the bid.");
   const amt=l.team?num(l.bid)+stepOf():Math.max(baseOf(p),num(l.bid));
-  if(leftIn(t,p.category)<amt)return toast(t.name+" only has "+fmt(leftIn(t,p.category))+" left in category "+p.category+".");
+  if(leftIn(t,p.category)<amt)return toast(limitMsg(t,p.category));
   l.team=id;l.bid=amt;l.history.unshift({team:id,amt});save()}
 function undoBid(l){const p=player(l.cursor);l.history.shift();const prev=l.history[0];if(prev){l.team=prev.team;l.bid=prev.amt}else{l.team=null;l.bid=p?baseOf(p):0}}
 function resolve(type){
@@ -690,7 +687,7 @@ function resolve(type){
   if(type==="sold"){
     const t=team(l.team);if(!t)return toast("Select the winning team first.");
     const amt=num(l.bid);if(amt<baseOf(p))return toast("Bid is below the base price of "+fmt(baseOf(p))+".");
-    if(leftIn(t,p.category)<amt)return toast(t.name+" only has "+fmt(leftIn(t,p.category))+" left in category "+p.category+".");
+    if(leftIn(t,p.category)<amt)return toast(limitMsg(t,p.category));
     p.status="sold";p.team=t.id;p.price=amt;
   }else{p.status="unsold";p.team=null;p.price=0}
   l.result={type,playerId:p.id,teamId:p.team,price:p.price,at:Date.now()};
@@ -848,7 +845,7 @@ function vPlayers(admin){
 function teamCard(t,admin,cat="All"){
   const ps=teamPlayers(t.id),shown=cat==="All"?ps:ps.filter(p=>p.category===cat);
   return `<article class="panel team"><div class="hd"><img class="logo xl" src="${logoOf(t)}" alt="${esc(t.name)} logo"><div style="min-width:0"><h3 style="overflow-wrap:anywhere">${esc(t.name)}</h3>${t.captain?`<div class="capl"><span class="capb">C</span>${esc(t.captain)}</div>`:""}${t.owner?`<div class="capl">${t.owner_photo?`<img class="ownp" src="${t.owner_photo}" alt="">`:`<span class="capb">O</span>`}${esc(t.owner)} <span class="muted">· Owner</span></div>`:""}<span class="muted">${ps.length} player${ps.length===1?"":"s"} · spent ${fmt(spent(t.id))}</span></div></div>
-    ${evFor()?`<div class="budgets">${CATS.map(c=>`<div><span class="badge cat-${c}">${c}</span><b class="num">${fmtLeft(leftIn(t,c))}</b><span class="muted">${isFinite(capOf(c,t))?"left of "+fmt(xfer(t,c)?spentIn(t.id,c):capOf(c,t)):"spent "+fmt(spentIn(t.id,c))}</span>${movedOut(t,c)>0?`<span class="muted" style="display:block;font-size:.72em">${fmt(movedOut(t,c))} moved to ${CATS[CATS.indexOf(c)+1]}</span>`:""}${carryIn(t,c)>0?`<span class="muted" style="display:block;font-size:.72em" title="Unspent balance carried over from the previous category">+${fmt(carryIn(t,c))} carried</span>`:""}</div>`).join("")}</div>`:""}
+    ${evFor()?`${isFinite(purseOf(event(evOf(t))))?`<div class="pocket"><span>Pocket left</span><b class="num">${fmt(Math.max(0,pocketLeft(t)))}</b><span class="muted">of ${fmt(purseOf(event(evOf(t))))} · spent ${fmt(spentAll(t.id))}</span></div>`:""}<div class="budgets">${CATS.map(c=>`<div><span class="badge cat-${c}">${c}</span><b class="num">${isFinite(capOf(c,t))?fmt(capOf(c,t)):"–"}</b><span class="muted">max per player</span></div>`).join("")}</div>`:""}
     <ul>${shown.length?shown.map(p=>`<li><span><b>${esc(p.name)}</b> <span class="badge cat-${p.category}">${esc(p.role)}</span></span><span class="num">${fmt(p.price)}</span></li>`).join(""):`<li class="muted">${cat==="All"?"No players signed yet":"No Category "+cat+" players"}</li>`}</ul>
     ${admin?`<div class="row" style="margin-top:.8rem"><button class="btn sm" data-act="editTeam" data-id="${t.id}">Edit</button>${!ps.length?`<button class="btn sm ghost" data-act="delTeam" data-id="${t.id}">Remove team</button>`:""}</div>`:""}</article>`}
 function vTeams(admin){
@@ -873,10 +870,10 @@ function evCard(e,admin){
   return `<article class="panel ev"><div class="row" style="justify-content:space-between"><span class="badge st-${e.status==="live"?"live":e.status==="completed"?"sold":"pending"}">${e.status}</span><span class="when">${when}</span></div>
     <h3 style="margin-top:.6rem;overflow-wrap:anywhere">${esc(e.name)}</h3><div class="muted">${prettyDate(e.date,e.time)} · bid step ${stepsOf(e).map(t=>fmt(t.step)).join(" → ")}</div>
     ${edit?`<form class="f" data-form="editBase" data-id="${e.id}" style="margin-top:.8rem"><label>Event name<input name="ename" required maxlength="50" value="${esc(e.name)}"></label><div class="two"><label>Date<input type="date" name="date" required value="${e.date}"></label><label>Time<input type="time" name="time" required value="${e.time}"></label></div><label>Event logo${e.logo?'<span class="hint2">Leave empty to keep the current logo</span>':""}<input type="file" name="elogo" accept="image/*,.heic,.heif,.avif,.webp"></label><span class="eyebrow">Base price (₹)</span><div class="three">${CATS.map(c=>`<label><span class="badge cat-${c}" style="width:max-content">Cat ${c}</span><input type="number" min="1" name="${c}" value="${e.base[c]}" required></label>`).join("")}</div>
-      <span class="eyebrow">Max spend per team in each category (₹)</span><div class="three">${CATS.map(c=>`<label><span class="badge cat-${c}" style="width:max-content">Cat ${c}</span><input type="number" min="1" name="cap${c}" value="${e.cap&&e.cap[c]!==undefined?e.cap[c]:""}" required></label>`).join("")}</div>
+      <label>Total pocket per team (₹)<input type="number" min="0" name="purse" value="${e.purse||""}" placeholder="e.g. 500000"></label><span class="eyebrow">Max bid per player in each category (₹)</span><div class="three">${CATS.map(c=>`<label><span class="badge cat-${c}" style="width:max-content">Cat ${c}</span><input type="number" min="1" name="cap${c}" value="${e.cap&&e.cap[c]!==undefined?e.cap[c]:""}" required></label>`).join("")}</div>
       ${tierEditor(stepsOf(e))}
       <div class="row"><button class="btn sm">Save</button><button type="button" class="btn sm ghost" data-act="delEvent" data-id="${e.id}">Delete event</button></div></form>`
-    :`<div class="bp">${CATS.map(c=>`<div><span class="badge cat-${c}" style="width:max-content">Cat ${c}</span><b class="num">${fmt(e.base[c])}</b><span class="muted">${e.cap&&e.cap[c]!==undefined?"max "+fmt(e.cap[c]):"no cap"}</span></div>`).join("")}</div>`}
+    :`${e.purse?`<div class="muted" style="margin:.4rem 0">Total pocket per team: <b>${fmt(e.purse)}</b></div>`:""}<div class="bp">${CATS.map(c=>`<div><span class="badge cat-${c}" style="width:max-content">Cat ${c}</span><b class="num">${fmt(e.base[c])}</b><span class="muted">${e.cap&&e.cap[c]!==undefined?"max "+fmt(e.cap[c]):"no cap"}</span></div>`).join("")}</div>`}
     ${admin&&e.status==="scheduled"?`<div style="margin-top:.8rem"><button class="btn primary sm" data-tab="live">Open auction desk</button></div>`:""}</article>`}
 function vEvents(admin){
   const form=admin?`<form class="panel f" data-form="addEvent"><h3>Schedule event</h3>
@@ -885,7 +882,8 @@ function vEvents(admin){
     <label>Event logo (optional)<input type="file" name="elogo" accept="image/*,.heic,.heif,.avif,.webp"></label>
     <span class="eyebrow">Base price per category (₹)</span>
     <div class="three">${CATS.map(c=>`<label>Category ${c}<input type="number" name="${c}" min="1" required></label>`).join("")}</div>
-    <span class="eyebrow">Max spend per team in each category (₹)</span>
+    <label>Total pocket per team (₹)<input type="number" min="1" name="purse" placeholder="e.g. 500000" required></label>
+    <span class="eyebrow">Max bid per player in each category (₹)</span>
     <div class="three">${CATS.map(c=>`<label>Category ${c}<input type="number" name="cap${c}" min="1" required></label>`).join("")}</div>
     ${tierEditor([{from:0,step:1000}])}
     <button class="btn primary">Schedule event</button></form>`:"";
@@ -927,7 +925,7 @@ function adminDesk(){
     <div class="namerow"><div style="min-width:0"><div class="pname">${esc(p.name)}</div>${tagsHtml(p)}</div>${airUi}</div>
     <div><div class="muted" style="margin-bottom:.4rem;font-size:.82rem">${air?`Tap a team to place the next bid (${fmt(nxt)}). You can also type the amount.`:"Press Start bidding to unlock the bid controls"}</div>
       <div class="stepper" style="grid-template-columns:1fr"><input id="bidin" data-bidin type="number" inputmode="numeric" value="${num(l.bid)}" aria-label="Winning bid amount" ${dis}></div></div>
-    <div class="tgrid cols" style="--n:${(c=>c<=3?Math.max(c,1):c===4?2:3)(TM(aEv()).length)}">${TM(aEv()).map(t=>{const left=leftIn(t,p.category),low=left<nxt&&l.team!==t.id;return `<button class="tbtn ${l.team===t.id?"sel":""}" style="--h:${hue(t.name)}" data-act="team" data-id="${t.id}" aria-pressed="${l.team===t.id}" ${dis}><span class="top1"><img src="${logoOf(t)}" alt=""><b>${esc(t.name)}</b></span><small class="${low?"low":""}">${teamPlayers(t.id).length} players · ${isFinite(left)?fmt(left)+" left in "+p.category:"no cap in "+p.category}</small></button>`}).join("")}</div>
+    <div class="tgrid cols" style="--n:${(c=>c<=3?Math.max(c,1):c===4?2:3)(TM(aEv()).length)}">${TM(aEv()).map(t=>{const left=leftIn(t,p.category),low=left<nxt&&l.team!==t.id;return `<button class="tbtn ${l.team===t.id?"sel":""}" style="--h:${hue(t.name)}" data-act="team" data-id="${t.id}" aria-pressed="${l.team===t.id}" ${dis}><span class="top1"><img src="${logoOf(t)}" alt=""><b>${esc(t.name)}</b></span><small class="${low?"low":""}">${teamPlayers(t.id).length} players · pocket ${isFinite(pocketLeft(t))?fmt(Math.max(0,pocketLeft(t))):"no limit"}${isFinite(capOf(p.category,t))?" · max "+fmt(capOf(p.category,t)):""}</small></button>`}).join("")}</div>
     <div class="acts"><button class="btn good lg" data-act="sold" ${dis}>✓ SOLD</button><button class="btn bad lg" data-act="unsold" ${dis}>✕ UNSOLD</button><button class="btn lg" data-act="undo" ${(air?l.history.length:l.log.length)?"":"disabled"}>↶ ${air?"Undo bid":"Undo"}</button></div>
   </section></div>`}
 
@@ -967,7 +965,7 @@ function startPanel(){
   if(!evs.length)return `<div class="panel empty"><h3>No event to run</h3><p>Schedule an event with base prices first, then start it here on event day.</p><button class="btn primary" data-tab="events">Schedule event</button></div>`;
   const today=isoToday();
   return `<div class="grid">${evs.map(e=>{const early=e.date>today;return `<article class="panel ev"><span class="eyebrow">Ready to start</span><h3 style="margin:.3rem 0;overflow-wrap:anywhere">${esc(e.name)}</h3><div class="muted">${prettyDate(e.date,e.time)}</div>
-    <div class="bp">${CATS.map(c=>`<div><span class="badge cat-${c}" style="width:max-content">Cat ${c}</span><b class="num">${fmt(e.base[c])}</b><span class="muted">${e.cap&&e.cap[c]!==undefined?"max "+fmt(e.cap[c]):"no cap"}</span></div>`).join("")}</div>
+    ${e.purse?`<div class="muted" style="margin:.4rem 0">Total pocket per team: <b>${fmt(e.purse)}</b></div>`:""}<div class="bp">${CATS.map(c=>`<div><span class="badge cat-${c}" style="width:max-content">Cat ${c}</span><b class="num">${fmt(e.base[c])}</b><span class="muted">${e.cap&&e.cap[c]!==undefined?"max "+fmt(e.cap[c]):"no cap"}</span></div>`).join("")}</div>
     <p class="muted" style="margin:.8rem 0">${pool().length} available players in the draw. Categories and players come up in random order.</p>
     <button class="btn primary ${armed[e.id]?"bad":""}" data-act="${e.status==="completed"?"rerun":"start"}" data-id="${e.id}">${e.status==="completed"?(armed["r"+e.id]?"Click again to confirm restart":"↻ Restart auction"):early?(armed[e.id]?"Click again to start early":"Start auction (before event date)"):"Start auction"}</button></article>`}).join("")}</div>`}
 
@@ -1077,11 +1075,11 @@ const forms={
     const evn=g("event").value||evOf(p),sr=Math.max(1,num(g("sr").value));if(PL(evn).some(x=>num(x.sr)===sr&&x.id!==p.id))return toast("Sr no. "+sr+" is already used in this event.");p.event=evn;p.sr=sr;p.name=g("name").value.trim();if(photo)p.photo=photo;p.role=g("role").value;p.category=g("category").value;p.available=g("available").value==="1";
     editing.player=null;fixIfRunning();save();toast("Player updated.")},
   async addEvent(f){const g=k=>f.elements[k],tiers=readTiers(f);if(!tiers)return;const logo=await readImg(g("elogo").files[0],160,160,"image/png");
-    state.events.push({id:uid(),name:g("name").value.trim(),logo,date:g("date").value,time:g("time").value,status:"scheduled",step:tiers[0].step,steps:tiers,cap:Object.fromEntries(CATS.map(c=>[c,Math.max(1,num(g("cap"+c).value))])),base:Object.fromEntries(CATS.map(c=>[c,Math.max(1,num(g(c).value))]))});save();toast("Event scheduled.")},
+    state.events.push({id:uid(),name:g("name").value.trim(),logo,date:g("date").value,time:g("time").value,status:"scheduled",step:tiers[0].step,steps:tiers,purse:Math.max(0,num(g("purse").value)),cap:Object.fromEntries(CATS.map(c=>[c,Math.max(1,num(g("cap"+c).value))])),base:Object.fromEntries(CATS.map(c=>[c,Math.max(1,num(g(c).value))]))});save();toast("Event scheduled.")},
   async editBase(f,d){const ev=event(d.id),g=k=>f.elements[k],tiers=readTiers(f);if(!ev||!tiers)return;
     const logo=await readImg(g("elogo").files[0],160,160,"image/png");
     CATS.forEach(c=>ev.base[c]=Math.max(1,num(g(c).value)));ev.steps=tiers;ev.step=tiers[0].step;
-    ev.cap=Object.fromEntries(CATS.map(c=>[c,Math.max(1,num(g("cap"+c).value))]));
+    ev.cap=Object.fromEntries(CATS.map(c=>[c,Math.max(1,num(g("cap"+c).value))]));ev.purse=Math.max(0,num(g("purse").value));
     ev.name=g("ename").value.trim();ev.date=g("date").value;ev.time=g("time").value;if(logo)ev.logo=logo;
     save();toast("Event saved.")}
 };
