@@ -562,6 +562,8 @@ main .tgrid.cols .tbtn{padding:.8rem .6rem;align-content:center}
 .rlist{list-style:none;margin:.5rem 0 0;padding:0;display:grid;gap:.35rem}.rlist li{display:flex;justify-content:space-between;gap:.6rem;padding:.4rem .7rem;border:1px solid var(--line);border-radius:8px;background:var(--bg)}.rlist .ok{color:var(--sold);font-size:.8rem;font-weight:600}.rlist .muted{font-size:.8rem}
 textarea{width:100%;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:.6rem;resize:vertical}
 .nb{display:block;font-size:.78rem;font-weight:700;color:var(--accent);margin-top:.15rem}
+.limitbar{background:color-mix(in srgb,var(--unsold) 12%,var(--surface));border:1px solid var(--unsold);border-radius:10px;padding:.55rem .8rem;font-size:.9rem}.limitbar b{color:var(--unsold)}
+.note{margin:.2rem 0 0;padding:.55rem .8rem;border-radius:10px;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface));font-size:.85rem}
 </style>
 </head>
 <body>
@@ -680,7 +682,11 @@ function randomPick(){
   const pick=(inCat.length?inCat:cand)[Math.floor(Math.random()*(inCat.length?inCat.length:cand.length))];
   setCursor(pick.id);save();
 }
-function nudgeBid(dir){const l=L(),p=player(l.cursor);if(!p||!l.onAir)return;if(dir<0&&num(l.bid)<=baseOf(p))return;l.bid=Math.max(baseOf(p),dir>0?num(l.bid)+stepOf():num(l.bid)-stepDown());if(l.team)l.history.unshift({team:l.team,amt:l.bid});save()}
+function nudgeBid(dir){const l=L(),p=player(l.cursor);if(!p||!l.onAir)return;if(dir<0&&num(l.bid)<=baseOf(p))return;const nb=dir>0?num(l.bid)+stepOf():num(l.bid)-stepDown();if(dir>0&&l.team&&nb>leftIn(team(l.team),p.category))return toast(limitMsg(team(l.team),p.category));l.bid=Math.max(baseOf(p),nb);if(l.team)l.history.unshift({team:l.team,amt:l.bid});save()}
+function limitState(){
+  const l=L(),p=player(l.cursor);if(!p)return{hit:false};
+  const nxt=l.team?num(l.bid)+stepOf():Math.max(baseOf(p),num(l.bid));
+  return{hit:!TM(aEv()).some(t=>t.id!==l.team&&leftIn(t,p.category)>=nxt),nxt}}
 function pickTeam(id){
   const l=L(),p=player(l.cursor),t=team(id);if(!l.onAir||!p||!t)return;
   if(l.team===id)return toast(t.name+" already leads the bid.");
@@ -748,9 +754,18 @@ async function pdfPlayers(opt){const only=!!(opt&&opt.auction);
   await prepPdf();const rows=bySr().filter(p=>!only||!isExcl(p));const d=mkDoc(only?"Auction player list":"Player list",only?"Retained players and captains removed":"All registered players");if(!d)return noLib();
   d.setTextColor(40);d.setFontSize(10);
   d.text(`${rows.length} players  |  ${rows.filter(p=>p.available).length} available  |  ${rows.filter(p=>p.status==="sold").length} sold  |  ${rows.filter(p=>p.status==="unsold").length} unsold`,40,96);
-  d.autoTable({startY:108,head:[["Sr","Player","Role","Category","Availability","Status","Team","Sold price"]],
+  if(only){d.setFont("helvetica","bold");d.setFontSize(12);d.setTextColor(15,23,48);d.text("Player list (retained players and captains excluded)",40,118)}d.autoTable({startY:only?126:108,head:[["Sr","Player","Role","Category","Availability","Status","Team","Sold price"]],
     body:rows.map((p,i)=>[p.sr||i+1,p.name,p.role,p.category,p.available?"Available":"Unavailable",isExcl(p)?(isCap(p)?"Captain":"Retained"):p.status[0].toUpperCase()+p.status.slice(1),p.team?(team(p.team)||{}).name:"-",p.status==="sold"?fmtPdf(p.price):"-"]),
     headStyles:HEAD,styles:{fontSize:9,cellPadding:5},alternateRowStyles:{fillColor:[243,245,250]},margin:{left:40,right:40}});
+  if(only){const ev=event(evId()),evp=ev?ev.id:null,find=n=>state.players.find(q=>evOf(q)===evp&&normN(q.name)===normN(n));
+    const sec=(title,hd,body)=>{let y=d.lastAutoTable.finalY+30;if(y>720){d.addPage();y=50}d.setFont("helvetica","bold");d.setFontSize(12);d.setTextColor(15,23,48);d.text(title,40,y);
+      d.autoTable({startY:y+8,head:[hd],body:body.length?body:[["","None added","","",""]],headStyles:HEAD,styles:{fontSize:9,cellPadding:5},alternateRowStyles:{fillColor:[243,245,250]},margin:{left:40,right:40}})};
+    sec("Retained players (last year)",["#","Sr","Player","Role","Category"],(ev&&ev.retained||[]).map((n,i)=>{const q=find(n);return[i+1,q&&q.sr||"-",n,q?q.role:"-",q?q.category:"-"]}));
+    sec("Captains",["#","Captain","Type","Role","Category"],[...(ev&&ev.captains||[]).map(n=>[n,"Last year's captain"]),...TM().filter(t=>t.captain).map(t=>[t.captain,"Captain of "+t.name])].map(([n,ty],i)=>{const q=find(n);return[i+1,n,ty,q?q.role:"-",q?q.category:"-"]}));
+    let y=d.lastAutoTable.finalY+22;if(y>740){d.addPage();y=50}
+    const note=d.splitTextToSize("Note: Last year's retained players and captains are not available for this year's captain list. Choose this year's captains only from the player list above.",490);
+    d.setFillColor(255,243,214);d.setDrawColor(240,176,58);d.roundedRect(40,y,515,18+note.length*13,6,6,"FD");
+    d.setFont("helvetica","bold");d.setFontSize(10);d.setTextColor(90,60,0);d.text(note,52,y+17)}
   deliver(d,only?"Live-Auction-Players-Without-Retained.pdf":"Live-Auction-Player-List.pdf")}
 const rasterLogo=t=>new Promise(r=>{if(t.logo)return pngOf(t.logo).then(r);const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=c.height=128;c.getContext("2d").drawImage(im,0,0,128,128);r(c.toDataURL("image/png"))};im.onerror=()=>r(null);im.src=logoOf(t)});
 async function pdfTeams(){
@@ -827,7 +842,7 @@ function vDashboard(){
 
 function playerRows(admin){
   return bySr().filter(pMatch).slice(0,Q.pn).map(p=>`<tr data-text="${esc(((p.sr||"")+" "+p.name+" "+p.role+" "+p.category+" "+p.status).toLowerCase())}">
-    <td class="num">${p.sr||"–"}</td><td><div class="row" style="flex-wrap:nowrap">${avatar(p,34)}<b>${esc(p.name)}</b>${isExcl(p)?`<span class="tag">${isCap(p)?"Captain":"Retained"} · not in bidding</span>`:""}</div></td>
+    <td class="num">${p.sr||"–"}</td><td><div class="row" style="flex-wrap:nowrap">${avatar(p,34)}<b>${esc(p.name)}</b></div></td>
     <td>${esc(p.role)}</td><td><span class="badge cat-${p.category}">Category ${p.category}</span></td>
     <td>${admin&&p.status!=="sold"?`<button class="btn sm" data-act="toggleAvail" data-id="${p.id}">${p.available?"Available":"Unavailable"}</button>`:`<span class="badge ${p.available?"st-sold":"st-unsold"}">${p.available?"Available":"Unavailable"}</span>`}</td>
     <td><span class="badge st-${p.status}">${p.status}</span></td>
@@ -887,8 +902,8 @@ function vRetained(admin){
   const ev=event(evId());
   if(!ev)return head("Retained","Create an event first.")+`<div class="panel empty"><h3>No event yet</h3><p>Create an event, then list its retained players and captains here.</p></div>`;
   const all=state.players.filter(p=>evOf(p)===ev.id),has=n=>all.some(p=>normN(p.name)===normN(n));
-  const rows=a=>a&&a.length?a.map(n=>`<li><b>${esc(n)}</b><span class="${has(n)?"ok":"muted"}">${has(n)?"not in the auction":"not in the player list"}</span></li>`).join(""):`<li class="muted">None added.</li>`;
-  const form=admin?`<form class="panel f" data-form="saveRetained" data-id="${ev.id}"><h3>Edit lists</h3><label>Retained players (one name per line)<textarea name="retained" rows="8">${esc((ev.retained||[]).join("\n"))}</textarea></label><label>Last year captains (one name per line)<textarea name="captains" rows="6">${esc((ev.captains||[]).join("\n"))}</textarea></label><p class="muted">Anyone listed here stays on the Players tab but is not auctioned. Use the button above to download the list without them.</p><button class="btn primary">Save lists</button></form>`:"";
+  const rows=a=>a&&a.length?a.map(n=>`<li><b>${esc(n)}</b>${has(n)?"":'<span class="muted">not in the player list</span>'}</li>`).join(""):`<li class="muted">None added.</li>`;
+  const form=admin?`<form class="panel f" data-form="saveRetained" data-id="${ev.id}"><h3>Edit lists</h3><label>Retained players (one name per line)<textarea name="retained" rows="8">${esc((ev.retained||[]).join("\n"))}</textarea></label><label>Last year captains (one name per line)<textarea name="captains" rows="6">${esc((ev.captains||[]).join("\n"))}</textarea></label><p class="muted">Anyone listed here stays on the Players tab but is not auctioned. Use the button above to download the list without them.</p><p class="note">Note: last year's retained players and captains are not available for this year's captain list. Choose this year's captains only from the player list.</p><button class="btn primary">Save lists</button></form>`:"";
   const lists=`<div class="panel"><h3>Retained players</h3><ul class="rlist">${rows(ev.retained)}</ul><h3 style="margin-top:1rem">Captains</h3><ul class="rlist">${rows(ev.captains)}</ul></div>`;
   return head("Retained","Last year's retained players and captains for "+esc(ev.name)+". They stay on the Players tab but are not auctioned.",`<button class="btn" data-act="pdfPlayers" data-auction="1">⬇ Download list without retained &amp; captains</button>`)+(admin?`<div class="split">${form}${lists}</div>`:`<div class="rwrap">${lists}</div>`)}
 function vEvents(admin){
@@ -936,12 +951,12 @@ function adminDesk(){
     </section></div>`}
   const p=cur,dis=air?"":"disabled";
   const airUi=air?`<div class="airbox"><span class="pill"><span class="dot"></span>On air</span><button class="btn xl" data-act="offair">■ Take off air</button></div>`:`<button class="btn primary xl" data-act="onair">▶ Start bidding</button>`;
-  const atBase=num(l.bid)<=baseOf(p),nxt=l.team?num(l.bid)+stepOf():Math.max(baseOf(p),num(l.bid));
+  const lim=limitState(),plusOff=air&&(lim.hit||num(l.bid)+stepOf()>(l.team?leftIn(team(l.team),p.category):Math.max(0,...TM(aEv()).map(t=>leftIn(t,p.category))))),atBase=num(l.bid)<=baseOf(p),nxt=l.team?num(l.bid)+stepOf():Math.max(baseOf(p),num(l.bid));
   return `<div class="desk">${photoHtml(p)}<section class="dpanel">${nav}
     <div class="namerow"><div style="min-width:0"><div class="pname">${esc(p.name)}</div>${tagsHtml(p)}</div>${airUi}</div>
-    <div><div class="muted" style="margin-bottom:.4rem;font-size:.82rem">${air?`Tap a team to bid ${fmt(nxt)}, or use − / + to change the amount by ${fmt(stepOf())}. You can also type it.`:"Press Start bidding to unlock the bid controls"}</div>
-      <div class="stepper"><button class="btn" data-act="minus" ${air&&!atBase?"":"disabled"}>− ${sd}</button><input id="bidin" data-bidin type="number" inputmode="numeric" value="${num(l.bid)}" aria-label="Winning bid amount" ${dis}><button class="btn" data-act="plus" ${dis}>+ ${sv}</button></div></div>
-    <div class="tgrid cols" style="--n:${(c=>c<=3?Math.max(c,1):c===4?2:3)(TM(aEv()).length)}">${TM(aEv()).map(t=>{const left=leftIn(t,p.category),low=left<nxt&&l.team!==t.id;return `<button class="tbtn ${l.team===t.id?"sel":""}" style="--h:${hue(t.name)}" data-act="team" data-id="${t.id}" aria-pressed="${l.team===t.id}" ${dis}><span class="top1"><img src="${logoOf(t)}" alt=""><b>${esc(t.name)}</b></span><span class="nb">${l.team===t.id?"Leading at "+fmt(num(l.bid)):"Bid "+fmt(nxt)}</span><small class="${low?"low":""}">${teamPlayers(t.id).length} players · pocket ${isFinite(pocketLeft(t))?fmt(Math.max(0,pocketLeft(t))):"no limit"}${isFinite(capOf(p.category,t))?" · max "+fmt(capOf(p.category,t)):""}</small></button>`}).join("")}</div>
+    ${air&&lim.hit?`<div class="limitbar" role="alert"><b>Maximum limit reached.</b> No team can bid more than ${fmt(num(l.bid))} now, so the bid increment is disabled. ${l.team?"Press SOLD to give the player to "+esc((team(l.team)||{}).name)+".":"Mark the player Unsold."}</div>`:""}<div><div class="muted" style="margin-bottom:.4rem;font-size:.82rem">${air?lim.hit?"Bid increment is disabled.":`Tap a team to bid ${fmt(nxt)}, or use − / + to change the amount by ${fmt(stepOf())}. You can also type it.`:"Press Start bidding to unlock the bid controls"}</div>
+      <div class="stepper"><button class="btn" data-act="minus" ${air&&!atBase?"":"disabled"}>− ${sd}</button><input id="bidin" data-bidin type="number" inputmode="numeric" value="${num(l.bid)}" aria-label="Winning bid amount" ${dis}><button class="btn" data-act="plus" ${dis||(plusOff?"disabled":"")}>+ ${sv}</button></div></div>
+    <div class="tgrid cols" style="--n:${(c=>c<=3?Math.max(c,1):c===4?2:3)(TM(aEv()).length)}">${TM(aEv()).map(t=>{const left=leftIn(t,p.category),low=left<nxt&&l.team!==t.id;return `<button class="tbtn ${l.team===t.id?"sel":""}" style="--h:${hue(t.name)}" data-act="team" data-id="${t.id}" aria-pressed="${l.team===t.id}" ${dis||(lim.hit?"disabled":"")}><span class="top1"><img src="${logoOf(t)}" alt=""><b>${esc(t.name)}</b></span><span class="nb">${l.team===t.id?"Leading at "+fmt(num(l.bid)):"Bid "+fmt(nxt)}</span><small class="${low?"low":""}">${teamPlayers(t.id).length} players · pocket ${isFinite(pocketLeft(t))?fmt(Math.max(0,pocketLeft(t))):"no limit"}${isFinite(capOf(p.category,t))?" · max "+fmt(capOf(p.category,t)):""}</small></button>`}).join("")}</div>
     <div class="acts"><button class="btn good lg" data-act="sold" ${dis}>✓ SOLD</button><button class="btn bad lg" data-act="unsold" ${dis}>✕ UNSOLD</button><button class="btn lg" data-act="undo" ${(air?l.history.length:l.log.length)?"":"disabled"}>↶ ${air?"Undo bid":"Undo"}</button></div>
   </section></div>`}
 
@@ -957,6 +972,7 @@ function userDesk(){
     <div class="namerow"><div style="min-width:0"><div class="pname">${esc(p.name)}</div>${tagsHtml(p)}</div>
       ${t?`<div class="leader big"><img src="${logoOf(t)}" alt=""><span><small class="muted">Leading bid</small><b>${esc(t.name)}</b></span></div>`:`<div class="leader big none">No bids yet</div>`}</div>
     <div class="rate"><span class="eyebrow">${t?"Current bid":"Base price"}</span><div class="amt num${bump}" aria-live="polite">${fmt(amt)}</div></div>
+    ${limitState().hit?`<div class="limitbar" role="alert"><b>Maximum limit reached.</b> No team can bid higher now.</div>`:""}
   </section></div>`}
 
 /* full-screen result overlay, shown to every signed-in viewer for 10 seconds */
