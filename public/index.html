@@ -617,7 +617,8 @@ const aEv=()=>state.live&&state.live.eventId||evId();
 const normN=x=>String(x||"").trim().toLowerCase().replace(/\s+/g," ");
 const outSet=ev=>new Set([...(ev&&ev.retained||[]),...(ev&&ev.captains||[])].map(normN));
 const isOut=p=>outSet(event(evOf(p))).has(normN(p.name));
-const PL=(id=evId())=>state.players.filter(p=>evOf(p)===id&&!isOut(p));
+const isExcl=p=>isCap(p)||isOut(p);
+const PL=(id=evId())=>state.players.filter(p=>evOf(p)===id);
 const TM=(id=evId())=>state.teams.filter(t=>evOf(t)===id).sort((a,b)=>String(a.name).localeCompare(String(b.name),undefined,{sensitivity:"base",numeric:true}));
 const evOpt=sel=>state.events.length?state.events.map(e=>`<option value="${e.id}" ${e.id===sel?"selected":""}>${esc(e.name)}</option>`).join(""):'<option value="">Create an event first</option>';
 const evBar=()=>state.events.length?`<div class="panel evbar"><label>Event<select data-evsel>${state.events.map(e=>`<option value="${e.id}" ${e.id===evId()?"selected":""}>${esc(e.name)} · ${esc(e.date)}</option>`).join("")}</select></label><span class="muted">Players and teams below belong to this event.</span></div>`:"";
@@ -629,7 +630,7 @@ const baseCap=(ev,c)=>{const v=ev&&ev.cap?ev.cap[c]:undefined;return v===undefin
 const purseOf=ev=>{const v=ev?ev.purse:undefined;return v===undefined||v===null||v===""||num(v)<=0?Infinity:num(v)};
 const spentAll=id=>teamPlayers(id).reduce((s,p)=>s+p.price,0);
 const pocketLeft=t=>purseOf(event(evOf(t)))-spentAll(t.id);
-const catDone=(ev,c)=>!ev||PL(ev.id).filter(p=>p.category===c&&p.available&&!isCap(p)).every(p=>p.status!=="pending");
+const catDone=(ev,c)=>!ev||PL(ev.id).filter(p=>p.category===c&&p.available&&!isExcl(p)).every(p=>p.status!=="pending");
 const capOf=(c,t)=>baseCap(t?event(evOf(t)):evFor(),c);
 const leftIn=(t,c)=>Math.min(capOf(c,t),pocketLeft(t));   /* the most this team may bid on its next player in category c */
 const limitMsg=(t,c)=>{const cp=capOf(c,t),pk=pocketLeft(t);return pk<cp?t.name+" has only "+fmt(Math.max(0,pk))+" left in its pocket.":"The maximum bid for Category "+c+" is "+fmt(cp)+"."};
@@ -656,9 +657,9 @@ function readTiers(f){
   if(new Set(t.map(x=>x.from)).size!==t.length){toast("Two step levels start at the same amount.");return null}
   t[0].from=0;return t}
 const isCap=p=>TM(evOf(p)).some(t=>t.captain&&t.captain.trim().toLowerCase()===String(p.name).trim().toLowerCase());
-function pool(id=aEv()){return PL(id).filter(p=>p.available&&!isCap(p))}
+function pool(id=aEv()){return PL(id).filter(p=>p.available&&!isExcl(p))}
 function list(){const l=L();const ids=(l.order||[]).filter(id=>player(id));const rest=PL(aEv()).filter(p=>!ids.includes(p.id)).map(p=>p.id);
-  return ids.concat(rest).map(player).filter(p=>p.available&&!isCap(p)&&p.status!=="sold"&&(l.filter==="All"||p.category===l.filter))}
+  return ids.concat(rest).map(player).filter(p=>p.available&&!isExcl(p)&&p.status!=="sold"&&(l.filter==="All"||p.category===l.filter))}
 function setCursor(id){const l=L();const p=player(id);l.cursor=id;l.bid=p?baseOf(p):0;l.team=null;l.onAir=false;l.history=[]}
 function fixCursor(){const l=L(),ls=list();if(!ls.length){l.cursor=null;l.onAir=false;return}if(!ls.some(p=>p.id===l.cursor))setCursor(ls[0].id)}
 function startAuction(id){
@@ -742,15 +743,15 @@ async function deliver(d,name){
   }catch(e){toast(e&&e.code==="declined"?"Download cancelled.":"Could not save the PDF here.")}
 }
 const noLib=()=>toast("PDF library did not load. Check your connection and try again.");
-async function pdfPlayers(){
+async function pdfPlayers(opt){const only=!!(opt&&opt.auction);
   if(!PL().length)return toast("Add players first.");
-  await prepPdf();const d=mkDoc("Player list","All registered players");if(!d)return noLib();
+  await prepPdf();const rows=bySr().filter(p=>!only||!isExcl(p));const d=mkDoc(only?"Auction player list":"Player list",only?"Retained players and captains removed":"All registered players");if(!d)return noLib();
   d.setTextColor(40);d.setFontSize(10);
-  d.text(`${PL().length} players  |  ${PL().filter(p=>p.available).length} available  |  ${PL().filter(p=>p.status==="sold").length} sold  |  ${PL().filter(p=>p.status==="unsold").length} unsold`,40,96);
+  d.text(`${rows.length} players  |  ${rows.filter(p=>p.available).length} available  |  ${rows.filter(p=>p.status==="sold").length} sold  |  ${rows.filter(p=>p.status==="unsold").length} unsold`,40,96);
   d.autoTable({startY:108,head:[["Sr","Player","Role","Category","Availability","Status","Team","Sold price"]],
-    body:bySr().map((p,i)=>[p.sr||i+1,p.name,p.role,p.category,p.available?"Available":"Unavailable",isCap(p)?"Captain":p.status[0].toUpperCase()+p.status.slice(1),p.team?(team(p.team)||{}).name:"-",p.status==="sold"?fmtPdf(p.price):"-"]),
+    body:rows.map((p,i)=>[p.sr||i+1,p.name,p.role,p.category,p.available?"Available":"Unavailable",isExcl(p)?(isCap(p)?"Captain":"Retained"):p.status[0].toUpperCase()+p.status.slice(1),p.team?(team(p.team)||{}).name:"-",p.status==="sold"?fmtPdf(p.price):"-"]),
     headStyles:HEAD,styles:{fontSize:9,cellPadding:5},alternateRowStyles:{fillColor:[243,245,250]},margin:{left:40,right:40}});
-  deliver(d,"Live-Auction-Player-List.pdf")}
+  deliver(d,only?"Live-Auction-Players-Without-Retained.pdf":"Live-Auction-Player-List.pdf")}
 const rasterLogo=t=>new Promise(r=>{if(t.logo)return pngOf(t.logo).then(r);const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=c.height=128;c.getContext("2d").drawImage(im,0,0,128,128);r(c.toDataURL("image/png"))};im.onerror=()=>r(null);im.src=logoOf(t)});
 async function pdfTeams(){
   if(!TM().length)return toast("Create teams first.");
@@ -826,7 +827,7 @@ function vDashboard(){
 
 function playerRows(admin){
   return bySr().filter(pMatch).slice(0,Q.pn).map(p=>`<tr data-text="${esc(((p.sr||"")+" "+p.name+" "+p.role+" "+p.category+" "+p.status).toLowerCase())}">
-    <td class="num">${p.sr||"–"}</td><td><div class="row" style="flex-wrap:nowrap">${avatar(p,34)}<b>${esc(p.name)}</b>${isCap(p)?'<span class="tag">Captain · not in bidding</span>':""}</div></td>
+    <td class="num">${p.sr||"–"}</td><td><div class="row" style="flex-wrap:nowrap">${avatar(p,34)}<b>${esc(p.name)}</b>${isExcl(p)?`<span class="tag">${isCap(p)?"Captain":"Retained"} · not in bidding</span>`:""}</div></td>
     <td>${esc(p.role)}</td><td><span class="badge cat-${p.category}">Category ${p.category}</span></td>
     <td>${admin&&p.status!=="sold"?`<button class="btn sm" data-act="toggleAvail" data-id="${p.id}">${p.available?"Available":"Unavailable"}</button>`:`<span class="badge ${p.available?"st-sold":"st-unsold"}">${p.available?"Available":"Unavailable"}</span>`}</td>
     <td><span class="badge st-${p.status}">${p.status}</span></td>
@@ -886,10 +887,10 @@ function vRetained(admin){
   const ev=event(evId());
   if(!ev)return head("Retained","Create an event first.")+`<div class="panel empty"><h3>No event yet</h3><p>Create an event, then list its retained players and captains here.</p></div>`;
   const all=state.players.filter(p=>evOf(p)===ev.id),has=n=>all.some(p=>normN(p.name)===normN(n));
-  const rows=a=>a&&a.length?a.map(n=>`<li><b>${esc(n)}</b><span class="${has(n)?"ok":"muted"}">${has(n)?"removed from player list":"not in the player list"}</span></li>`).join(""):`<li class="muted">None added.</li>`;
-  const form=admin?`<form class="panel f" data-form="saveRetained" data-id="${ev.id}"><h3>Edit lists</h3><label>Retained players (one name per line)<textarea name="retained" rows="8">${esc((ev.retained||[]).join("\n"))}</textarea></label><label>Last year captains (one name per line)<textarea name="captains" rows="6">${esc((ev.captains||[]).join("\n"))}</textarea></label><p class="muted">Anyone listed here is removed from the player list and is not auctioned.</p><button class="btn primary">Save lists</button></form>`:"";
+  const rows=a=>a&&a.length?a.map(n=>`<li><b>${esc(n)}</b><span class="${has(n)?"ok":"muted"}">${has(n)?"not in the auction":"not in the player list"}</span></li>`).join(""):`<li class="muted">None added.</li>`;
+  const form=admin?`<form class="panel f" data-form="saveRetained" data-id="${ev.id}"><h3>Edit lists</h3><label>Retained players (one name per line)<textarea name="retained" rows="8">${esc((ev.retained||[]).join("\n"))}</textarea></label><label>Last year captains (one name per line)<textarea name="captains" rows="6">${esc((ev.captains||[]).join("\n"))}</textarea></label><p class="muted">Anyone listed here stays on the Players tab but is not auctioned. Use the button above to download the list without them.</p><button class="btn primary">Save lists</button></form>`:"";
   const lists=`<div class="panel"><h3>Retained players</h3><ul class="rlist">${rows(ev.retained)}</ul><h3 style="margin-top:1rem">Captains</h3><ul class="rlist">${rows(ev.captains)}</ul></div>`;
-  return head("Retained","Last year's retained players and captains for "+esc(ev.name)+". These names are removed from the player list.")+(admin?`<div class="split">${form}${lists}</div>`:`<div class="rwrap">${lists}</div>`)}
+  return head("Retained","Last year's retained players and captains for "+esc(ev.name)+". They stay on the Players tab but are not auctioned.",`<button class="btn" data-act="pdfPlayers" data-auction="1">⬇ Download list without retained &amp; captains</button>`)+(admin?`<div class="split">${form}${lists}</div>`:`<div class="rwrap">${lists}</div>`)}
 function vEvents(admin){
   const form=admin?`<form class="panel f" data-form="addEvent"><h3>Schedule event</h3>
     <label>Event name<input name="name" required maxlength="50"></label>
