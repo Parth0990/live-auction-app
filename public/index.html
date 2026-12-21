@@ -558,6 +558,10 @@ main .tgrid.cols .tbtn{padding:.8rem .6rem;align-content:center}
 :root[data-theme=light] .ov-bar{background:rgba(24,32,47,.1)}
 :root[data-theme=light] .ov .stamp{text-shadow:0 2px 0 rgba(255,255,255,.6)}
 .pocket{display:flex;flex-wrap:wrap;align-items:baseline;gap:.5rem;justify-content:space-between;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:.5rem .7rem;margin-top:.8rem}.pocket b{font-size:1.15rem;color:var(--accent)}
+.rwrap{flex:1;min-height:0;overflow:auto}
+.rlist{list-style:none;margin:.5rem 0 0;padding:0;display:grid;gap:.35rem}.rlist li{display:flex;justify-content:space-between;gap:.6rem;padding:.4rem .7rem;border:1px solid var(--line);border-radius:8px;background:var(--bg)}.rlist .ok{color:var(--sold);font-size:.8rem;font-weight:600}.rlist .muted{font-size:.8rem}
+textarea{width:100%;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:.6rem;resize:vertical}
+.nb{display:block;font-size:.78rem;font-weight:700;color:var(--accent);margin-top:.15rem}
 </style>
 </head>
 <body>
@@ -600,7 +604,7 @@ function persist(){mem=state;try{localStorage.setItem(KEY,JSON.stringify(state))
 let state=load()||blank();
 let editing={player:null,team:null};let session=null; try{session=sessionStorage.getItem(SKEY)}catch(e){}
 let viewIdx=null, dismissedAt=0, ovAt=0, tab=null, armed={}, lastBid=null, lastResultShown=0, timer=null, dlCap=null, loginErr="", persistT=null;
-const tabsFor=r=>r==="admin"?[["dashboard","Dashboard"],["live","Live auction"],["players","Players"],["teams","Teams"],["events","Events"]]:[["live","Live auction"],["events","Events"],["teams","Teams"],["players","Players"]];
+const tabsFor=r=>r==="admin"?[["dashboard","Dashboard"],["live","Live auction"],["players","Players"],["teams","Teams"],["retained","Retained"],["events","Events"]]:[["live","Live auction"],["events","Events"],["teams","Teams"],["retained","Retained"],["players","Players"]];
 
 const team=id=>state.teams.find(t=>t.id===id);
 const player=id=>state.players.find(p=>p.id===id);
@@ -610,7 +614,10 @@ let curEv=null;try{curEv=sessionStorage.getItem("gavel-ev")}catch(e){}
 const evOf=x=>x.event||(state.events[0]?state.events[0].id:null);
 const evId=()=>{if(state.events.some(e=>e.id===curEv))return curEv;const l=state.live;if(l&&l.eventId&&state.events.some(e=>e.id===l.eventId))return l.eventId;return state.events[0]?state.events[0].id:null};
 const aEv=()=>state.live&&state.live.eventId||evId();
-const PL=(id=evId())=>state.players.filter(p=>evOf(p)===id);
+const normN=x=>String(x||"").trim().toLowerCase().replace(/\s+/g," ");
+const outSet=ev=>new Set([...(ev&&ev.retained||[]),...(ev&&ev.captains||[])].map(normN));
+const isOut=p=>outSet(event(evOf(p))).has(normN(p.name));
+const PL=(id=evId())=>state.players.filter(p=>evOf(p)===id&&!isOut(p));
 const TM=(id=evId())=>state.teams.filter(t=>evOf(t)===id).sort((a,b)=>String(a.name).localeCompare(String(b.name),undefined,{sensitivity:"base",numeric:true}));
 const evOpt=sel=>state.events.length?state.events.map(e=>`<option value="${e.id}" ${e.id===sel?"selected":""}>${esc(e.name)}</option>`).join(""):'<option value="">Create an event first</option>';
 const evBar=()=>state.events.length?`<div class="panel evbar"><label>Event<select data-evsel>${state.events.map(e=>`<option value="${e.id}" ${e.id===evId()?"selected":""}>${esc(e.name)} · ${esc(e.date)}</option>`).join("")}</select></label><span class="muted">Players and teams below belong to this event.</span></div>`:"";
@@ -789,7 +796,7 @@ const chipRow=(k,cur)=>["All",...CATS].map(c=>`<button class="fchip${cur===c?" o
 const evLogoImg=()=>{const e=event(evId());return e&&e.logo?`<img class="evlogo" src="${e.logo}" alt="">`:""};
 const evChip=()=>{const e=event(evId());return e?`<div class="evchip" title="Current event">${e.logo?`<img src="${e.logo}" alt="">`:`<span class="evi">${esc((e.name||"E")[0])}</span>`}<span>${esc(e.name)}</span></div>`:""};
 const pMatch=p=>{const q=Q.player.trim().toLowerCase();return (Q.pcat==="All"||p.category===Q.pcat)&&(!q||((p.sr||"")+" "+p.name+" "+p.role+" "+p.category+" "+p.status).toLowerCase().includes(q))};
-const head=(t,p,right="")=>`<div class="head"><div><h2>${evLogoImg()}${t}</h2><p>${p}</p></div>${right}</div>`+(["Control room","Players","Teams"].includes(t)?evBar():"");
+const head=(t,p,right="")=>`<div class="head"><div><h2>${evLogoImg()}${t}</h2><p>${p}</p></div>${right}</div>`+(["Control room","Players","Teams","Retained"].includes(t)?evBar():"");
 const avatar=(p,size)=>p.photo?`<img class="av cat-${p.category}" style="width:${size}px;height:${size}px" src="${p.photo}" alt="" loading="lazy" decoding="async">`:`<span class="av cat-${p.category}" style="width:${size}px;height:${size}px;font-size:${size*.4}px">${esc(initials(p.name))}</span>`;
 
 function vDashboard(){
@@ -875,6 +882,14 @@ function evCard(e,admin){
       <div class="row"><button class="btn sm">Save</button><button type="button" class="btn sm ghost" data-act="delEvent" data-id="${e.id}">Delete event</button></div></form>`
     :`${e.purse?`<div class="muted" style="margin:.4rem 0">Total pocket per team: <b>${fmt(e.purse)}</b></div>`:""}<div class="bp">${CATS.map(c=>`<div><span class="badge cat-${c}" style="width:max-content">Cat ${c}</span><b class="num">${fmt(e.base[c])}</b><span class="muted">${e.cap&&e.cap[c]!==undefined?"max "+fmt(e.cap[c]):"no cap"}</span></div>`).join("")}</div>`}
     ${admin&&e.status==="scheduled"?`<div style="margin-top:.8rem"><button class="btn primary sm" data-tab="live">Open auction desk</button></div>`:""}</article>`}
+function vRetained(admin){
+  const ev=event(evId());
+  if(!ev)return head("Retained","Create an event first.")+`<div class="panel empty"><h3>No event yet</h3><p>Create an event, then list its retained players and captains here.</p></div>`;
+  const all=state.players.filter(p=>evOf(p)===ev.id),has=n=>all.some(p=>normN(p.name)===normN(n));
+  const rows=a=>a&&a.length?a.map(n=>`<li><b>${esc(n)}</b><span class="${has(n)?"ok":"muted"}">${has(n)?"removed from player list":"not in the player list"}</span></li>`).join(""):`<li class="muted">None added.</li>`;
+  const form=admin?`<form class="panel f" data-form="saveRetained" data-id="${ev.id}"><h3>Edit lists</h3><label>Retained players (one name per line)<textarea name="retained" rows="8">${esc((ev.retained||[]).join("\n"))}</textarea></label><label>Last year captains (one name per line)<textarea name="captains" rows="6">${esc((ev.captains||[]).join("\n"))}</textarea></label><p class="muted">Anyone listed here is removed from the player list and is not auctioned.</p><button class="btn primary">Save lists</button></form>`:"";
+  const lists=`<div class="panel"><h3>Retained players</h3><ul class="rlist">${rows(ev.retained)}</ul><h3 style="margin-top:1rem">Captains</h3><ul class="rlist">${rows(ev.captains)}</ul></div>`;
+  return head("Retained","Last year's retained players and captains for "+esc(ev.name)+". These names are removed from the player list.")+(admin?`<div class="split">${form}${lists}</div>`:`<div class="rwrap">${lists}</div>`)}
 function vEvents(admin){
   const form=admin?`<form class="panel f" data-form="addEvent"><h3>Schedule event</h3>
     <label>Event name<input name="name" required maxlength="50"></label>
@@ -923,9 +938,9 @@ function adminDesk(){
   const atBase=num(l.bid)<=baseOf(p),nxt=l.team?num(l.bid)+stepOf():Math.max(baseOf(p),num(l.bid));
   return `<div class="desk">${photoHtml(p)}<section class="dpanel">${nav}
     <div class="namerow"><div style="min-width:0"><div class="pname">${esc(p.name)}</div>${tagsHtml(p)}</div>${airUi}</div>
-    <div><div class="muted" style="margin-bottom:.4rem;font-size:.82rem">${air?`Tap a team to place the next bid (${fmt(nxt)}). You can also type the amount.`:"Press Start bidding to unlock the bid controls"}</div>
-      <div class="stepper" style="grid-template-columns:1fr"><input id="bidin" data-bidin type="number" inputmode="numeric" value="${num(l.bid)}" aria-label="Winning bid amount" ${dis}></div></div>
-    <div class="tgrid cols" style="--n:${(c=>c<=3?Math.max(c,1):c===4?2:3)(TM(aEv()).length)}">${TM(aEv()).map(t=>{const left=leftIn(t,p.category),low=left<nxt&&l.team!==t.id;return `<button class="tbtn ${l.team===t.id?"sel":""}" style="--h:${hue(t.name)}" data-act="team" data-id="${t.id}" aria-pressed="${l.team===t.id}" ${dis}><span class="top1"><img src="${logoOf(t)}" alt=""><b>${esc(t.name)}</b></span><small class="${low?"low":""}">${teamPlayers(t.id).length} players · pocket ${isFinite(pocketLeft(t))?fmt(Math.max(0,pocketLeft(t))):"no limit"}${isFinite(capOf(p.category,t))?" · max "+fmt(capOf(p.category,t)):""}</small></button>`}).join("")}</div>
+    <div><div class="muted" style="margin-bottom:.4rem;font-size:.82rem">${air?`Tap a team to bid ${fmt(nxt)}, or use − / + to change the amount by ${fmt(stepOf())}. You can also type it.`:"Press Start bidding to unlock the bid controls"}</div>
+      <div class="stepper"><button class="btn" data-act="minus" ${air&&!atBase?"":"disabled"}>− ${sd}</button><input id="bidin" data-bidin type="number" inputmode="numeric" value="${num(l.bid)}" aria-label="Winning bid amount" ${dis}><button class="btn" data-act="plus" ${dis}>+ ${sv}</button></div></div>
+    <div class="tgrid cols" style="--n:${(c=>c<=3?Math.max(c,1):c===4?2:3)(TM(aEv()).length)}">${TM(aEv()).map(t=>{const left=leftIn(t,p.category),low=left<nxt&&l.team!==t.id;return `<button class="tbtn ${l.team===t.id?"sel":""}" style="--h:${hue(t.name)}" data-act="team" data-id="${t.id}" aria-pressed="${l.team===t.id}" ${dis}><span class="top1"><img src="${logoOf(t)}" alt=""><b>${esc(t.name)}</b></span><span class="nb">${l.team===t.id?"Leading at "+fmt(num(l.bid)):"Bid "+fmt(nxt)}</span><small class="${low?"low":""}">${teamPlayers(t.id).length} players · pocket ${isFinite(pocketLeft(t))?fmt(Math.max(0,pocketLeft(t))):"no limit"}${isFinite(capOf(p.category,t))?" · max "+fmt(capOf(p.category,t)):""}</small></button>`}).join("")}</div>
     <div class="acts"><button class="btn good lg" data-act="sold" ${dis}>✓ SOLD</button><button class="btn bad lg" data-act="unsold" ${dis}>✕ UNSOLD</button><button class="btn lg" data-act="undo" ${(air?l.history.length:l.log.length)?"":"disabled"}>↶ ${air?"Undo bid":"Undo"}</button></div>
   </section></div>`}
 
@@ -991,13 +1006,13 @@ function loginView(){return `<div class="login"><button class="btn sm themebtn l
     <label>Username<input name="u" required autocomplete="username" id="lu"></label>
     <label>Password<input name="p" type="password" required autocomplete="current-password" id="lp"></label>
     <div class="err" role="alert">${esc(loginErr)}</div><button class="btn primary lg">Sign in</button>
-    <div class="hint">·&nbsp; User / <code>123</code></div></form></div></div>`}
+    <div class="hint">Admin / <code>a1</code> &nbsp;·&nbsp; User / <code>123</code></div></form></div></div>`}
 
 function render(){
   clearTimeout(timer);const app=$("#app");
   if(!session){app.innerHTML=loginView();syncOverlay();return}
   const admin=session==="admin";const tabs=tabsFor(session);if(!tab||!tabs.some(t=>t[0]===tab))tab=tabs[0][0];
-  const body=tab==="dashboard"?vDashboard():tab==="live"?vLive(admin):tab==="players"?vPlayers(admin):tab==="teams"?vTeams(admin):vEvents(admin);
+  const body=tab==="dashboard"?vDashboard():tab==="live"?vLive(admin):tab==="players"?vPlayers(admin):tab==="teams"?vTeams(admin):tab==="retained"?vRetained(admin):vEvents(admin);
   app.innerHTML=`<header class="top"><div class="top-in"><div class="brand">${MARK} Live Auction <em>App</em></div>${evChip()}
     <nav class="tabs" aria-label="Sections">${tabs.map(([k,n])=>`<button class="tab" data-tab="${k}" ${k===tab?'aria-current="page"':""}>${n}${k==="live"&&running()?'<span class="dot"></span>':""}</button>`).join("")}</nav>
     <div class="who"><button class="btn sm themebtn" data-act="theme" aria-label="${uiTheme==="dark"?"Switch to light mode":"Switch to dark mode"}">${uiTheme==="dark"?"☀️":"🌙"}<span> ${uiTheme==="dark"?"Light":"Dark"}</span></button><span class="pill ${admin?"admin":""}">${admin?"Admin":"User"}</span><button class="btn sm" data-act="logout">Sign out</button></div></div></header><main>${body}</main>`;
@@ -1062,6 +1077,9 @@ const forms={
     const evn=g("event").value;if(!evn)return toast("Create an event first.");const sr=Math.max(1,num(g("sr").value));if(PL(evn).some(x=>num(x.sr)===sr))return toast("Sr no. "+sr+" is already used in this event.");state.players.push({id:uid(),event:evn,sr,name:g("name").value.trim(),photo,role:g("role").value,category:g("category").value,available:g("available").value==="1",status:"pending",team:null,price:0});fixIfRunning();save();toast("Player added.")},
   async addTeam(f){const g=k=>f.elements[k];const logo=await readImg(g("logo").files[0],128,128,"image/png");
     const on=g("capOn").checked,captain=on?g("captain").value.trim():"";if(on&&!captain)return toast("Enter the captain name or switch the toggle off.");const oOn=g("ownOn").checked,owner=oOn?g("owner").value.trim():"";if(oOn&&!owner)return toast("Enter the owner name or switch the toggle off.");const owner_photo=oOn?await readImg(g("ownerPhoto").files[0],200,200,"image/jpeg",.8):"";if(!g("event").value)return toast("Create an event first.");state.teams.push({id:uid(),event:g("event").value,name:g("name").value.trim(),logo,captain,owner,owner_photo});fixIfRunning();save();toast("Team created.")},
+  saveRetained(f,d){const ev=event(d.id),g=k=>f.elements[k].value;if(!ev)return;
+    const lines=t=>[...new Set(t.split(/[\n,]+/).map(x=>x.trim().replace(/\s+/g," ")).filter(Boolean))];
+    ev.retained=lines(g("retained"));ev.captains=lines(g("captains"));fixIfRunning();save();toast("Lists saved.")},
   async saveTeam(f,d){const g=k=>f.elements[k],t=team(d.id);if(!t)return;
     const cOn=g("capOn").checked,oOn=g("ownOn").checked,captain=cOn?g("captain").value.trim():"",owner=oOn?g("owner").value.trim():"";
     if(cOn&&!captain)return toast("Enter the captain name or switch the toggle off.");

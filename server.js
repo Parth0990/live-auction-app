@@ -14,7 +14,7 @@ const db = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, { auth: { persistSes
 const TABLES = {
   players: ["id", "event", "sr", "name", "photo", "role", "category", "available", "status", "team", "price"],
   teams: ["id", "event", "name", "logo", "captain", "owner", "owner_photo"],
-  events: ["id", "name", "logo", "date", "time", "status", "step", "steps", "purse", "cap", "base"],
+  events: ["id", "name", "logo", "date", "time", "status", "step", "steps", "purse", "retained", "captains", "cap", "base"],
 };
 const IMG = { players: ["photo"], teams: ["logo", "owner_photo"], events: ["logo"] };
 const isUrl = v => typeof v === "string" && v.startsWith("/api/img/");
