@@ -564,6 +564,7 @@ textarea{width:100%;font:inherit;color:var(--fg);background:var(--bg);border:1px
 .nb{display:block;font-size:.78rem;font-weight:700;color:var(--accent);margin-top:.15rem}
 .limitbar{background:color-mix(in srgb,var(--unsold) 12%,var(--surface));border:1px solid var(--unsold);border-radius:10px;padding:.55rem .8rem;font-size:.9rem}.limitbar b{color:var(--unsold)}
 .note{margin:.2rem 0 0;padding:.55rem .8rem;border-radius:10px;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface));font-size:.85rem}
+.arch{margin:.5rem 0}.arch summary{cursor:pointer;font-weight:600}.arow{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.45rem 0;border-top:1px solid var(--line);font-size:.85rem}
 </style>
 </head>
 <body>
@@ -619,7 +620,7 @@ const aEv=()=>state.live&&state.live.eventId||evId();
 const normN=x=>String(x||"").trim().toLowerCase().replace(/\s+/g," ");
 const outSet=ev=>new Set([...(ev&&ev.retained||[]),...(ev&&ev.captains||[])].map(normN));
 const isOut=p=>outSet(event(evOf(p))).has(normN(p.name));
-const isExcl=p=>isCap(p)||isOut(p);
+const isExcl=p=>isCap(p);
 const PL=(id=evId())=>state.players.filter(p=>evOf(p)===id);
 const TM=(id=evId())=>state.teams.filter(t=>evOf(t)===id).sort((a,b)=>String(a.name).localeCompare(String(b.name),undefined,{sensitivity:"base",numeric:true}));
 const evOpt=sel=>state.events.length?state.events.map(e=>`<option value="${e.id}" ${e.id===sel?"selected":""}>${esc(e.name)}</option>`).join(""):'<option value="">Create an event first</option>';
@@ -683,6 +684,21 @@ function randomPick(){
   setCursor(pick.id);save();
 }
 function nudgeBid(dir){const l=L(),p=player(l.cursor);if(!p||!l.onAir)return;if(dir<0&&num(l.bid)<=baseOf(p))return;const nb=dir>0?num(l.bid)+stepOf():num(l.bid)-stepDown();if(dir>0&&l.team&&nb>leftIn(team(l.team),p.category))return toast(limitMsg(team(l.team),p.category));l.bid=Math.max(baseOf(p),nb);if(l.team)l.history.unshift({team:l.team,amt:l.bid});save()}
+function archiveRun(evid,label){
+  const ev=event(evid);if(!ev)return;
+  const ps=PL(evid),sold=ps.filter(p=>p.status==="sold"),uns=ps.filter(p=>p.status==="unsold");if(!sold.length&&!uns.length)return;
+  const teams=TM(evid).map(t=>{const pl=sold.filter(p=>p.team===t.id);return{name:t.name,captain:t.captain||"",spent:pl.reduce((a,p)=>a+p.price,0),players:pl.map(p=>({name:p.name,sr:p.sr||"",role:p.role,category:p.category,price:p.price}))}});
+  ev.archive=[...(ev.archive||[]),{ts:Date.now(),label,sold:sold.length,unsold:uns.length,total:teams.reduce((a,t)=>a+t.spent,0),teams,unsoldList:uns.map(p=>({name:p.name,role:p.role,category:p.category}))}]}
+const archHtml=e=>{const a=e.archive||[];if(!a.length)return"";return `<details class="arch"><summary>Previous auctions (${a.length})</summary>${a.map((r,i)=>[r,i]).reverse().map(([r,i])=>`<div class="arow"><span><b>${esc(r.label)}</b> · ${esc(new Date(r.ts).toLocaleString())}<br><span class="muted">${r.sold} sold · ${r.unsold} unsold · ${fmt(r.total)} spent</span></span><button class="btn sm" data-act="pdfArchive" data-ev="${e.id}" data-i="${i}">⬇ PDF</button></div>`).join("")}</details>`};
+async function pdfArchive(d){
+  const ev=event(d.ev),r=ev&&(ev.archive||[])[+d.i];if(!r)return;
+  await prepPdf(ev.id);const doc=mkDoc("Auction result · "+r.label,new Date(r.ts).toLocaleString());if(!doc)return noLib();
+  doc.setFont("helvetica","normal");doc.setFontSize(10);doc.setTextColor(60);doc.text(`${r.sold} sold  |  ${r.unsold} unsold  |  Total spent ${fmtPdf(r.total)}`,40,96);
+  const rows=r.teams.flatMap(t=>t.players.length?t.players.map((q,i)=>[i?"":t.name,i?"":t.captain,q.name,q.role,q.category,fmtPdf(q.price)]):[[t.name,t.captain,"No players","","",""]]);
+  doc.autoTable({startY:108,head:[["Team","Captain","Player","Role","Category","Price"]],body:rows,headStyles:HEAD,styles:{fontSize:9,cellPadding:4},alternateRowStyles:{fillColor:[243,245,250]},margin:{left:40,right:40}});
+  if(r.unsoldList&&r.unsoldList.length){let y=doc.lastAutoTable.finalY+26;if(y>720){doc.addPage();y=50}doc.setFont("helvetica","bold");doc.setFontSize(12);doc.setTextColor(15,23,48);doc.text("Unsold players",40,y);
+    doc.autoTable({startY:y+8,head:[["Player","Role","Category"]],body:r.unsoldList.map(q=>[q.name,q.role,q.category]),headStyles:HEAD,styles:{fontSize:9,cellPadding:4},margin:{left:40,right:40}})}
+  deliver(doc,"Live-Auction-Result-"+new Date(r.ts).toISOString().slice(0,10)+".pdf")}
 function limitState(){
   const l=L(),p=player(l.cursor);if(!p)return{hit:false};
   const nxt=l.team?num(l.bid)+stepOf():Math.max(baseOf(p),num(l.bid));
@@ -718,7 +734,7 @@ function undo(){
 }
 function restart(){
   if(!armed.restart){armed.restart=true;render();return}
-  armed={};const l=L();PL(aEv()).forEach(p=>{p.status="pending";p.team=null;p.price=0});
+  armed={};const l=L();archiveRun(aEv(),"Restarted auction");PL(aEv()).forEach(p=>{p.status="pending";p.team=null;p.price=0});
   const order=[];shuffle(CATS).forEach(c=>order.push(...shuffle(pool().filter(p=>p.category===c)).map(p=>p.id)));
   Object.assign(l,{order,log:[],result:null,filter:"All",cursor:null,onAir:false,team:null,history:[]});fixCursor();save();toast("Auction restarted.");
 }
@@ -727,8 +743,8 @@ function endAuction(){const l=L(),ev=event(l.eventId);if(ev)ev.status="completed
 /* ---------- PDF ---------- */
 let pdfEv={name:"Live Auction App",logo:null};
 const pngOf=src=>new Promise(r=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=c.height=128;c.getContext("2d").drawImage(im,0,0,128,128);r(c.toDataURL("image/png"))};im.onerror=()=>r(null);im.src=src});
-async function prepPdf(){
-  const ev=event(evId())||[...state.events].sort((a,b)=>(b.date||"").localeCompare(a.date||""))[0];
+async function prepPdf(id){
+  const ev=event(id||evId())||[...state.events].sort((a,b)=>(b.date||"").localeCompare(a.date||""))[0];
   pdfEv={name:ev?ev.name:"Live Auction App",logo:null};
   try{pdfEv.logo=await pngOf(ev&&ev.logo?ev.logo:"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(MARK.replace("currentColor","#f0b03a").replace("<svg ",'<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" ')))}catch(e){}}
 function mkDoc(title,sub){
@@ -751,7 +767,7 @@ async function deliver(d,name){
 const noLib=()=>toast("PDF library did not load. Check your connection and try again.");
 async function pdfPlayers(opt){const only=!!(opt&&opt.auction);
   if(!PL().length)return toast("Add players first.");
-  await prepPdf();const rows=bySr().filter(p=>!only||!isExcl(p));const d=mkDoc(only?"Auction player list":"Player list",only?"Retained players and captains removed":"All registered players");if(!d)return noLib();
+  await prepPdf();const rows=bySr().filter(p=>!only||!(isOut(p)||isCap(p)));const d=mkDoc(only?"Auction player list":"Player list",only?"Retained players and captains removed":"All registered players");if(!d)return noLib();
   d.setTextColor(40);d.setFontSize(10);
   d.text(`${rows.length} players  |  ${rows.filter(p=>p.available).length} available  |  ${rows.filter(p=>p.status==="sold").length} sold  |  ${rows.filter(p=>p.status==="unsold").length} unsold`,40,96);
   if(only){d.setFont("helvetica","bold");d.setFontSize(12);d.setTextColor(15,23,48);d.text("Player list (retained players and captains excluded)",40,118)}d.autoTable({startY:only?126:108,head:[["Sr","Player","Role","Category","Availability","Status","Team","Sold price"]],
@@ -896,16 +912,16 @@ function evCard(e,admin){
       <label>Total pocket per team (₹)<input type="number" min="0" name="purse" value="${e.purse||""}" placeholder="e.g. 500000"></label><span class="eyebrow">Max bid per player in each category (₹)</span><div class="three">${CATS.map(c=>`<label><span class="badge cat-${c}" style="width:max-content">Cat ${c}</span><input type="number" min="1" name="cap${c}" value="${e.cap&&e.cap[c]!==undefined?e.cap[c]:""}" required></label>`).join("")}</div>
       ${tierEditor(stepsOf(e))}
       <div class="row"><button class="btn sm">Save</button><button type="button" class="btn sm ghost" data-act="delEvent" data-id="${e.id}">Delete event</button></div></form>`
-    :`${e.purse?`<div class="muted" style="margin:.4rem 0">Total pocket per team: <b>${fmt(e.purse)}</b></div>`:""}<div class="bp">${CATS.map(c=>`<div><span class="badge cat-${c}" style="width:max-content">Cat ${c}</span><b class="num">${fmt(e.base[c])}</b><span class="muted">${e.cap&&e.cap[c]!==undefined?"max "+fmt(e.cap[c]):"no cap"}</span></div>`).join("")}</div>`}
+    :`${e.purse?`<div class="muted" style="margin:.4rem 0">Total pocket per team: <b>${fmt(e.purse)}</b></div>`:""}${archHtml(e)}<div class="bp">${CATS.map(c=>`<div><span class="badge cat-${c}" style="width:max-content">Cat ${c}</span><b class="num">${fmt(e.base[c])}</b><span class="muted">${e.cap&&e.cap[c]!==undefined?"max "+fmt(e.cap[c]):"no cap"}</span></div>`).join("")}</div>`}
     ${admin&&e.status==="scheduled"?`<div style="margin-top:.8rem"><button class="btn primary sm" data-tab="live">Open auction desk</button></div>`:""}</article>`}
 function vRetained(admin){
   const ev=event(evId());
   if(!ev)return head("Retained","Create an event first.")+`<div class="panel empty"><h3>No event yet</h3><p>Create an event, then list its retained players and captains here.</p></div>`;
   const all=state.players.filter(p=>evOf(p)===ev.id),has=n=>all.some(p=>normN(p.name)===normN(n));
   const rows=a=>a&&a.length?a.map(n=>`<li><b>${esc(n)}</b>${has(n)?"":'<span class="muted">not in the player list</span>'}</li>`).join(""):`<li class="muted">None added.</li>`;
-  const form=admin?`<form class="panel f" data-form="saveRetained" data-id="${ev.id}"><h3>Edit lists</h3><label>Retained players (one name per line)<textarea name="retained" rows="8">${esc((ev.retained||[]).join("\n"))}</textarea></label><label>Last year captains (one name per line)<textarea name="captains" rows="6">${esc((ev.captains||[]).join("\n"))}</textarea></label><p class="muted">Anyone listed here stays on the Players tab but is not auctioned. Use the button above to download the list without them.</p><p class="note">Note: last year's retained players and captains are not available for this year's captain list. Choose this year's captains only from the player list.</p><button class="btn primary">Save lists</button></form>`:"";
+  const form=admin?`<form class="panel f" data-form="saveRetained" data-id="${ev.id}"><h3>Edit lists</h3><label>Retained players (one name per line)<textarea name="retained" rows="8">${esc((ev.retained||[]).join("\n"))}</textarea></label><label>Last year captains (one name per line)<textarea name="captains" rows="6">${esc((ev.captains||[]).join("\n"))}</textarea></label><p class="muted">These lists are only used on this page and in its download. They do not change the Players tab or the auction.</p><p class="note">Note: last year's retained players and captains are not available for this year's captain list. Choose this year's captains only from the player list.</p><button class="btn primary">Save lists</button></form>`:"";
   const lists=`<div class="panel"><h3>Retained players</h3><ul class="rlist">${rows(ev.retained)}</ul><h3 style="margin-top:1rem">Captains</h3><ul class="rlist">${rows(ev.captains)}</ul></div>`;
-  return head("Retained","Last year's retained players and captains for "+esc(ev.name)+". They stay on the Players tab but are not auctioned.",`<button class="btn" data-act="pdfPlayers" data-auction="1">⬇ Download list without retained &amp; captains</button>`)+(admin?`<div class="split">${form}${lists}</div>`:`<div class="rwrap">${lists}</div>`)}
+  return head("Retained","Last year's retained players and captains for "+esc(ev.name)+". This page is separate: it does not change the Players tab or the auction.",`<button class="btn" data-act="pdfPlayers" data-auction="1">⬇ Download list without retained &amp; captains</button>`)+(admin?`<div class="split">${form}${lists}</div>`:`<div class="rwrap">${lists}</div>`)}
 function vEvents(admin){
   const form=admin?`<form class="panel f" data-form="addEvent"><h3>Schedule event</h3>
     <label>Event name<input name="name" required maxlength="50"></label>
@@ -997,7 +1013,7 @@ function startPanel(){
   if(!evs.length)return `<div class="panel empty"><h3>No event to run</h3><p>Schedule an event with base prices first, then start it here on event day.</p><button class="btn primary" data-tab="events">Schedule event</button></div>`;
   const today=isoToday();
   return `<div class="grid">${evs.map(e=>{const early=e.date>today;return `<article class="panel ev"><span class="eyebrow">Ready to start</span><h3 style="margin:.3rem 0;overflow-wrap:anywhere">${esc(e.name)}</h3><div class="muted">${prettyDate(e.date,e.time)}</div>
-    ${e.purse?`<div class="muted" style="margin:.4rem 0">Total pocket per team: <b>${fmt(e.purse)}</b></div>`:""}<div class="bp">${CATS.map(c=>`<div><span class="badge cat-${c}" style="width:max-content">Cat ${c}</span><b class="num">${fmt(e.base[c])}</b><span class="muted">${e.cap&&e.cap[c]!==undefined?"max "+fmt(e.cap[c]):"no cap"}</span></div>`).join("")}</div>
+    ${e.purse?`<div class="muted" style="margin:.4rem 0">Total pocket per team: <b>${fmt(e.purse)}</b></div>`:""}${archHtml(e)}<div class="bp">${CATS.map(c=>`<div><span class="badge cat-${c}" style="width:max-content">Cat ${c}</span><b class="num">${fmt(e.base[c])}</b><span class="muted">${e.cap&&e.cap[c]!==undefined?"max "+fmt(e.cap[c]):"no cap"}</span></div>`).join("")}</div>
     <p class="muted" style="margin:.8rem 0">${pool().length} available players in the draw. Categories and players come up in random order.</p>
     <button class="btn primary ${armed[e.id]?"bad":""}" data-act="${e.status==="completed"?"rerun":"start"}" data-id="${e.id}">${e.status==="completed"?(armed["r"+e.id]?"Click again to confirm restart":"↻ Restart auction"):early?(armed[e.id]?"Click again to start early":"Start auction (before event date)"):"Start auction"}</button></article>`}).join("")}</div>`}
 
@@ -1078,7 +1094,7 @@ const acts={
   team(d){pickTeam(d.id)},sold(){resolve("sold")},unsold(){resolve("unsold")},undo,restart,end:endAuction,
   closeov(){if(L().result)dismissedAt=L().result.at;syncOverlay()},
   clearLive(){state.live={phase:"idle",log:[]};save()},
-  rerun(d){if(!armed["r"+d.id]){armed={["r"+d.id]:true};render();return}armed={};PL(d.id).forEach(p=>{p.status="pending";p.team=null;p.price=0});startAuction(d.id)},
+  rerun(d){if(!armed["r"+d.id]){armed={["r"+d.id]:true};render();return}armed={};archiveRun(d.id,"Completed auction");PL(d.id).forEach(p=>{p.status="pending";p.team=null;p.price=0});startAuction(d.id)},
   addTier(d,b){const box=b.closest(".tiers"),rows=box.querySelectorAll(".tier"),last=rows[rows.length-1],h=document.createElement("div");
     h.innerHTML=tierRow({from:num(last.querySelector("[name=tf]").value)+10000,step:num(last.querySelector("[name=ts]").value)*2},false);box.insertBefore(h.firstChild,b)},
   delTier(d,b){b.closest(".tier").remove()}
