@@ -766,7 +766,7 @@ async function deliver(d,name){
 }
 const noLib=()=>toast("PDF library did not load. Check your connection and try again.");
 async function pdfByCat(opt){
-  const only=!!(opt&&opt.auction),list=bySr().filter(p=>!only||!(isOut(p)||isCap(p)));
+  const only=!!(opt&&opt.auction),list=bySr().filter(p=>!only||!isOut(p));
   if(!list.length)return toast("No players to download.");
   await prepPdf();const d=mkDoc("Players by category",only?"Retained players and last year's captains removed":"All registered players");if(!d)return noLib();
   d.setFont("helvetica","normal");d.setFontSize(10);d.setTextColor(60);
@@ -782,7 +782,7 @@ async function pdfByCat(opt){
   deliver(d,only?"Live-Auction-Players-By-Category-Without-Retained.pdf":"Live-Auction-Players-By-Category.pdf")}
 async function pdfPlayers(opt){const only=!!(opt&&opt.auction);
   if(!PL().length)return toast("Add players first.");
-  await prepPdf();const rows=bySr().filter(p=>!only||!(isOut(p)||isCap(p)));const d=mkDoc(only?"Auction player list":"Player list",only?"Retained players and captains removed":"All registered players");if(!d)return noLib();
+  await prepPdf();const rows=bySr().filter(p=>!only||!isOut(p));const d=mkDoc(only?"Auction player list":"Player list",only?"Retained players and captains removed":"All registered players");if(!d)return noLib();
   d.setTextColor(40);d.setFontSize(10);
   d.text(`${rows.length} players  |  ${rows.filter(p=>p.available).length} available  |  ${rows.filter(p=>p.status==="sold").length} sold  |  ${rows.filter(p=>p.status==="unsold").length} unsold`,40,96);
   if(only){d.setFont("helvetica","bold");d.setFontSize(12);d.setTextColor(15,23,48);d.text("Player list (retained players and captains excluded)",40,118)}d.autoTable({startY:only?126:108,head:[["Sr","Player","Role","Category","Availability","Status","Team","Sold price"]],
@@ -792,7 +792,7 @@ async function pdfPlayers(opt){const only=!!(opt&&opt.auction);
     const sec=(title,hd,body)=>{let y=d.lastAutoTable.finalY+30;if(y>720){d.addPage();y=50}d.setFont("helvetica","bold");d.setFontSize(12);d.setTextColor(15,23,48);d.text(title,40,y);
       d.autoTable({startY:y+8,head:[hd],body:body.length?body:[["","None added","","",""]],headStyles:HEAD,styles:{fontSize:9,cellPadding:5},alternateRowStyles:{fillColor:[243,245,250]},margin:{left:40,right:40}})};
     sec("Retained players (last year)",["#","Sr","Player","Role","Category"],(ev&&ev.retained||[]).map((n,i)=>{const q=find(n);return[i+1,q&&q.sr||"-",n,q?q.role:"-",q?q.category:"-"]}));
-    sec("Captains",["#","Captain","Type","Role","Category"],[...(ev&&ev.captains||[]).map(n=>[n,"Last year's captain"]),...TM().filter(t=>t.captain).map(t=>[t.captain,"Captain of "+t.name])].map(([n,ty],i)=>{const q=find(n);return[i+1,n,ty,q?q.role:"-",q?q.category:"-"]}));
+    sec("Captains",["#","Captain","Type","Role","Category"],[...(ev&&ev.captains||[]).map(n=>[n,"Last year's captain"])].map(([n,ty],i)=>{const q=find(n);return[i+1,n,ty,q?q.role:"-",q?q.category:"-"]}));
     let y=d.lastAutoTable.finalY+22;if(y>740){d.addPage();y=50}
     const note=d.splitTextToSize("Note: Last year's retained players and captains are not available for this year's captain list. Choose this year's captains only from the player list above.",490);
     d.setFillColor(255,243,214);d.setDrawColor(240,176,58);d.roundedRect(40,y,515,18+note.length*13,6,6,"FD");
